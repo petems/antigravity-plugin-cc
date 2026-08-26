@@ -1,14 +1,21 @@
-Gemini Plugin for Claude Code
+Antigravity Plugin for Claude Code
 
-Copyright 2026 Momin Abrar Ghalib
+Copyright 2026 Peter Souter
 
-This plugin is derived from the Codex Plugin for Claude Code,
+This plugin is derived from the Gemini Plugin for Claude Code,
+Copyright 2026 Momin Abrar Ghalib, licensed under the Apache License,
+Version 2.0, which is itself derived from the Codex Plugin for Claude Code,
 Copyright 2026 OpenAI, licensed under the Apache License, Version 2.0.
 
-Portions of the Node.js plumbing (broker lifecycle, state management,
-job control, tracked jobs, arg parsing, fs helpers, and rendering) are
-forked from that codebase with identifiers renamed for the Gemini CLI
-(Google) integration.
+Portions of the Node.js plumbing (state management, job control, tracked
+jobs, arg parsing, fs helpers, and rendering) originate in the Codex
+plugin and reached this codebase through the Gemini plugin, with
+identifiers renamed for the Antigravity CLI (Google) integration.
+
+The transport layer differs from both ancestors: the Codex and Gemini
+plugins spoke the Agent-Client Protocol (JSON-RPC 2.0 over stdio), while
+Antigravity CLI provides no such mode, so this plugin drives `agy` in
+headless print mode over NDJSON.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.

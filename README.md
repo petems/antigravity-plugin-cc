@@ -1,6 +1,4 @@
-# Gemini plugin for Claude Code
-
-![Gemini plugin onboarding terminal loop](docs/assets/gemini-plugin-cc-onboarding.gif)
+# Antigravity plugin for Claude Code
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D18.18-blue.svg)](package.json)
@@ -9,117 +7,130 @@
 ## Installation
 
 ```text
-/plugin marketplace add m-ghalib/gemini-plugin-cc
-/plugin install gemini@gemini-plugin-cc
+/plugin marketplace add petems/antigravity-plugin-cc
+/plugin install antigravity@antigravity-plugin-cc
 /reload-plugins
-/gemini:setup --verify
+/antigravity:setup --verify
 ```
 
-The `/gemini:setup` command checks whether the Gemini CLI is installed and authenticated. If the CLI is missing and npm is available, it offers to install the pinned CLI with `npm install -g @google/gemini-cli@0.38.2`.
+The `/antigravity:setup` command checks whether the Antigravity CLI is installed and signed in. Antigravity CLI ships no npm package, so if `agy` is missing it points you at the official installer:
+
+```sh
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+```
 
 ## Prerequisites
 
 - Claude Code installed and authenticated. Run the install commands above inside a Claude Code session.
 - Node.js 18.18 or later on `PATH`.
-- Gemini CLI access through Google OAuth, a Gemini API key, a Google API key, Vertex AI, or an AI gateway.
-- Gemini CLI authentication configured in `~/.gemini/settings.json`, or completed interactively by running `gemini` in a terminal.
+- Antigravity CLI (`agy`) on `PATH`. The installer puts it in `~/.local/bin`.
+- Signed in to `agy`. Credentials live in the OS keyring, so there is no settings file to edit — run `agy` in a terminal and complete the Google sign-in. Confirm with `agy models`, which exits non-zero until you are signed in. An API key via `GEMINI_API_KEY` also works if you set `modelProvider` to `gemini` in `~/.gemini/antigravity-cli/settings.json`.
 
 ## What it does
 
-gemini-plugin-cc gives Claude Code a local Gemini companion for code review,
-adversarial review, and delegated task work. It wraps [Google's Gemini CLI](https://github.com/google-gemini/gemini-cli)
-(`@google/gemini-cli@0.38.2`) through the Agent-Client Protocol (ACP), using
-JSON-RPC 2.0 over stdio so Claude and Gemini can work side by side on the same
-repository.
+antigravity-plugin-cc gives Claude Code a local Antigravity companion for code
+review, adversarial review, and delegated task work. It drives
+[Google's Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)
+in headless print mode — `agy --print --input-format stream-json --output-format
+stream-json`, one NDJSON message per turn — so Claude and Antigravity can work
+side by side on the same repository.
 
-The plugin exposes seven slash commands plus the `gemini-rescue` subagent.
-Review commands are read-only. Rescue defaults to Gemini CLI's write-capable
-`--yolo --sandbox` mode, scoped to the repository worktree; use `--plan` for a
-read-only planning run.
+The plugin exposes seven slash commands plus the `antigravity-rescue` subagent.
+Reviews run with `--mode plan` and no approval bypass. Rescue passes
+`--dangerously-skip-permissions` so it can actually edit files; use `--plan` for
+a read-only planning run.
+
+> **On "read-only":** `--mode plan` asks the agent to plan rather than edit, and
+> in practice it does. It is not a sandbox. Verified against `agy` 1.1.17, the
+> write tools stay available under plan mode and `write_to_file` still succeeds —
+> the agent redirects it to its own artifact directory by convention. The only
+> hard gate is the `permissions.allow` list in
+> `~/.gemini/antigravity-cli/settings.json`; `/antigravity:setup` warns when
+> yours is wide enough to let a review write to the worktree.
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `/gemini:setup` | Verify Gemini CLI readiness, check auth, and toggle the review gate |
-| `/gemini:review` | Review code changes with structured findings |
-| `/gemini:adversarial-review` | Challenge implementation choices, tradeoffs, and assumptions |
-| `/gemini:rescue` | Delegate investigation, diagnosis, research, or fix work to Gemini |
-| `/gemini:status` | Check active and recent Gemini jobs |
-| `/gemini:result` | Show the stored output of a finished job |
-| `/gemini:cancel` | Cancel an active background job |
+| `/antigravity:setup` | Verify Antigravity CLI readiness, check auth, and toggle the review gate |
+| `/antigravity:review` | Review code changes with structured findings |
+| `/antigravity:adversarial-review` | Challenge implementation choices, tradeoffs, and assumptions |
+| `/antigravity:rescue` | Delegate investigation, diagnosis, research, or fix work to Antigravity |
+| `/antigravity:status` | Check active and recent Antigravity jobs |
+| `/antigravity:result` | Show the stored output of a finished job |
+| `/antigravity:cancel` | Cancel an active background job |
 
 ## Quick Flows
 
 **Verify the install:**
 
 ```text
-/gemini:setup --verify
+/antigravity:setup --verify
 ```
 
 **Review current work:**
 
 ```text
-/gemini:review --wait
+/antigravity:review --wait
 ```
 
 **Challenge a feature branch:**
 
 ```text
-/gemini:adversarial-review --base main challenge whether this retry logic handles all failure modes
+/antigravity:adversarial-review --base main challenge whether this retry logic handles all failure modes
 ```
 
 **Delegate an investigation:**
 
 ```text
-/gemini:rescue --background investigate the N+1 query problem in the user dashboard
-/gemini:status --wait
-/gemini:result
+/antigravity:rescue --background investigate the N+1 query problem in the user dashboard
+/antigravity:status --wait
+/antigravity:result
 ```
 
 **Enable stop-time review:**
 
 ```text
-/gemini:setup --enable-review-gate
+/antigravity:setup --enable-review-gate
 ```
 
 ## Detailed Reference
 
-### `/gemini:review`
+### `/antigravity:review`
 
-Reads your working-tree diff or branch diff and asks Gemini to review it. Returns structured findings covering correctness, regression risk, and code quality. **Review-only -- never modifies code.**
+Reads your working-tree diff or branch diff and asks Antigravity to review it. Returns structured findings covering correctness, regression risk, and code quality. **Review-only -- never modifies code.**
 
 **Flags:** `--base <ref>` (explicit base branch), `--scope auto|working-tree|branch`, `--wait` (foreground), `--background` (detach).
 
 If neither `--wait` nor `--background` is specified, Claude estimates the review size and recommends an execution mode.
 
 ```bash
-/gemini:review
-/gemini:review --base main
-/gemini:review --scope branch --background
+/antigravity:review
+/antigravity:review --base main
+/antigravity:review --scope branch --background
 ```
 
 ---
 
-### `/gemini:adversarial-review`
+### `/antigravity:adversarial-review`
 
-Same target selection as `/gemini:review`, but challenges the chosen implementation, design choices, tradeoffs, and assumptions. Not just a stricter pass over defects -- it asks whether the current approach is the right one and where the design could fail under real-world conditions.
+Same target selection as `/antigravity:review`, but challenges the chosen implementation, design choices, tradeoffs, and assumptions. Not just a stricter pass over defects -- it asks whether the current approach is the right one and where the design could fail under real-world conditions.
 
 **Steerable:** accepts focus text after flags to direct the review toward specific concerns.
 
-**Flags:** same as `/gemini:review`.
+**Flags:** same as `/antigravity:review`.
 
 ```bash
-/gemini:adversarial-review
-/gemini:adversarial-review --base main challenge the error handling strategy
-/gemini:adversarial-review challenge whether this retry logic handles all failure modes
+/antigravity:adversarial-review
+/antigravity:adversarial-review --base main challenge the error handling strategy
+/antigravity:adversarial-review challenge whether this retry logic handles all failure modes
 ```
 
 ---
 
-### `/gemini:rescue`
+### `/antigravity:rescue`
 
-Delegates code investigation, fixes, or diagnosis to Gemini. For exploratory or diagnostic tasks, the plugin suggests that Gemini use its built-in `codebase_investigator` subagent before drafting a fix.
+Delegates code investigation, fixes, or diagnosis to Antigravity. For exploratory or diagnostic tasks, the forwarded prompt tells Antigravity to map the code first with `grep_search`, `find_by_name` and `view_file` rather than guessing from a shallow read.
 
 **Flags:**
 
@@ -127,42 +138,31 @@ Delegates code investigation, fixes, or diagnosis to Gemini. For exploratory or 
 |---|---|
 | `--background` | Detach and run as a background job |
 | `--wait` | Run in the foreground (block until complete) |
-| `--resume` | Continue from the last Gemini thread in this repository |
-| `--fresh` | Start a new Gemini thread (ignore any prior session) |
-| `--model <alias>` | Choose a specific Gemini model (see model aliases below) |
-| `--effort low\|medium\|high` | Set Gemini's thinking level (accepted; pending upstream ACP support) |
-| `--plan` | Read-only planning run (Gemini proposes but does not execute) |
+| `--resume` | Continue from the last Antigravity thread in this repository |
+| `--fresh` | Start a new Antigravity thread (ignore any prior session) |
+| `--model <alias>` | Choose a specific Antigravity model (see model aliases below) |
+| `--effort low\|medium\|high` | Set Antigravity's reasoning effort (default `medium`) |
+| `--plan` | Planning run (Antigravity proposes rather than edits; not a sandbox) |
 
-**Model aliases:**
+**Model aliases:** see [Models](#models). Run `agy models` for the authoritative
+list.
 
-| Alias | Resolves to |
-|---|---|
-| `pro` | `gemini-3.1-pro-preview` |
-| `pro-3` | `gemini-3.1-pro-preview` |
-| `flash` | `gemini-3-flash-preview` |
-| `flash-lite` | `gemini-3.1-flash-lite-preview` |
-| `2.5-pro` | `gemini-2.5-pro` |
-| `2.5-flash` | `gemini-2.5-flash` |
-| `2.5-flash-lite` | `gemini-2.5-flash-lite` |
-| `auto` | `auto-gemini-3` |
-| `auto-2.5` | `auto-gemini-2.5` |
-
-Concrete model IDs are also accepted (e.g., `--model gemini-3-pro-preview`).
+Concrete model slugs are also accepted (e.g. `--model gemini-3.7-flash-high`).
 
 **Examples:**
 
 ```bash
-/gemini:rescue investigate why the auth middleware returns 403 for valid tokens
-/gemini:rescue --background fix the flaky test in user-service
-/gemini:rescue --plan trace the data flow from API to database for the orders endpoint
-/gemini:rescue --model flash --effort high diagnose the memory leak in the worker pool
+/antigravity:rescue investigate why the auth middleware returns 403 for valid tokens
+/antigravity:rescue --background fix the flaky test in user-service
+/antigravity:rescue --plan trace the data flow from API to database for the orders endpoint
+/antigravity:rescue --model flash --effort high diagnose the memory leak in the worker pool
 ```
 
 ---
 
-### `/gemini:status`
+### `/antigravity:status`
 
-Shows active and recent Gemini jobs for the current repository.
+Shows active and recent Antigravity jobs for the current repository.
 
 **Flags:**
 
@@ -175,105 +175,152 @@ Shows active and recent Gemini jobs for the current repository.
 **Examples:**
 
 ```bash
-/gemini:status
-/gemini:status --wait
-/gemini:status --all
+/antigravity:status
+/antigravity:status --wait
+/antigravity:status --all
 ```
 
 ---
 
-### `/gemini:result`
+### `/antigravity:result`
 
-Shows the stored output of a finished Gemini job. Preserves all details including the session ID (useful for `--resume` on follow-up commands).
+Shows the stored output of a finished Antigravity job. Preserves all details including the session ID (useful for `--resume` on follow-up commands).
 
 Accepts an optional job ID. Defaults to the latest finished job.
 
 **Examples:**
 
 ```bash
-/gemini:result
-/gemini:result abc123
+/antigravity:result
+/antigravity:result abc123
 ```
 
 ---
 
-### `/gemini:cancel`
+### `/antigravity:cancel`
 
-Cancels an active background Gemini job by sending an ACP cancel request to the running session.
+Cancels an active background Antigravity job by sending an ACP cancel request to the running session.
 
 Accepts an optional job ID. Defaults to the latest active job.
 
 **Examples:**
 
 ```bash
-/gemini:cancel
-/gemini:cancel abc123
+/antigravity:cancel
+/antigravity:cancel abc123
 ```
 
 ---
 
-### `/gemini:setup`
+### `/antigravity:setup`
 
-Checks Gemini CLI availability and authentication status. Reports the detected auth method (OAuth, API key, Vertex AI, gateway) and whether credentials are present locally. Use `--verify` to confirm credentials work end-to-end.
+Checks Antigravity CLI availability and authentication status. Reports the detected auth method (OAuth, API key, Vertex AI, gateway) and whether credentials are present locally. Use `--verify` to confirm credentials work end-to-end.
 
-If the Gemini CLI is not installed and npm is available, offers to install it via `npm install -g @google/gemini-cli@0.38.2`.
+If `agy` is not on `PATH`, points you at the official installer (`curl -fsSL https://antigravity.google/cli/install.sh | bash`). Antigravity CLI ships no npm package. Also warns if `permissions.allow` in `~/.gemini/antigravity-cli/settings.json` is wide enough to let a review write files.
 
 **Flags:**
 
 | Flag | Description |
 |---|---|
-| `--verify` | Confirm credentials work end-to-end via ACP handshake (requires Gemini CLI) |
-| `--enable-review-gate` | Enable the stop-time review gate (Gemini reviews Claude's work before stopping) |
+| `--verify` | Confirm credentials work end-to-end via ACP handshake (requires Antigravity CLI) |
+| `--enable-review-gate` | Enable the stop-time review gate (Antigravity reviews Claude's work before stopping) |
 | `--disable-review-gate` | Disable the stop-time review gate |
 
-The review gate is a `Stop` hook that blocks Claude from finishing until Gemini has reviewed the work. When the gate cannot reach Gemini (auth failure, network issue), it blocks and surfaces actionable guidance rather than silently allowing the stop. Disable with `--disable-review-gate` if the block is not resolvable in the current session.
+The review gate is a `Stop` hook that blocks Claude from finishing until Antigravity has reviewed the work. When the gate cannot reach Antigravity (auth failure, network issue), it blocks and surfaces actionable guidance rather than silently allowing the stop. Disable with `--disable-review-gate` if the block is not resolvable in the current session.
 
-**Limitation:** The gate receives Claude's last response text and the current repository state, not a per-turn diff. In multi-turn sessions with a dirty working tree, Gemini uses the response text to attribute changes to the most recent turn, but cannot perfectly distinguish this turn's edits from earlier ones.
+**Limitation:** The gate receives Claude's last response text and the current repository state, not a per-turn diff. In multi-turn sessions with a dirty working tree, Antigravity uses the response text to attribute changes to the most recent turn, but cannot perfectly distinguish this turn's edits from earlier ones.
 
 **Examples:**
 
 ```bash
-/gemini:setup
-/gemini:setup --verify
-/gemini:setup --enable-review-gate
-/gemini:setup --disable-review-gate
+/antigravity:setup
+/antigravity:setup --verify
+/antigravity:setup --enable-review-gate
+/antigravity:setup --disable-review-gate
 ```
 
 ---
 
-## Gemini Integration
+## Antigravity Integration
 
-The plugin communicates with the Gemini CLI through the **Agent-Client Protocol (ACP)** -- a JSON-RPC 2.0-based protocol over stdio. The Gemini CLI is started with `gemini --acp`, which launches it in programmatic ACP mode rather than the interactive terminal UI. ACP supports session management, turn-based prompting, streaming updates, and session mode control.
+The plugin drives the Antigravity CLI in **headless print mode**. Antigravity CLI
+has no Agent-Client Protocol or JSON-RPC-over-stdio mode, so every run is:
+
+```sh
+agy --print --input-format stream-json --output-format stream-json
+```
+
+One NDJSON message on stdin starts a turn; `agy` streams back an `init` event,
+a series of `step_update` events, and a final `result`. Because print mode has no
+mid-session control channel, the model, mode and permissions are fixed when the
+process starts and cannot be renegotiated mid-run.
+
+The event shapes are undocumented. Those the plugin relies on were captured from
+a live `agy` 1.1.17 and are checked in as fixtures under `tests/fixtures/agy/`,
+which the test suite replays. If runs start returning empty output after an `agy`
+upgrade, re-capture a trace and diff it against those fixtures first.
 
 ### Authentication
 
-Configure your auth method in `~/.gemini/settings.json`. Supported auth types:
+`agy` stores credentials in the OS keyring, so there is no settings file to edit.
 
-| Auth type | Configuration |
+| Auth method | How |
 |---|---|
-| **Google OAuth** | Run `gemini` interactively to complete OAuth flow, or set `selectedType: "oauth-personal"` |
-| **Gemini API key** | Set `selectedType: "gemini-api-key"` and `GEMINI_API_KEY` env var |
-| **Google API key** | Set `selectedType: "google-api-key"` and `GOOGLE_API_KEY` env var |
-| **Vertex AI** | Set `selectedType: "vertex-ai"`, `GOOGLE_CLOUD_PROJECT`, and `GOOGLE_CLOUD_LOCATION` |
-| **AI Gateway** | Set `selectedType: "gateway"` |
+| **Google sign-in** | Run `agy` in a terminal and complete the browser flow. Over SSH it prints a URL and code instead. |
+| **Gemini API key** | Set `GEMINI_API_KEY` and set `modelProvider` to `gemini` in `~/.gemini/antigravity-cli/settings.json`. |
+| **Enterprise** | Connect a GCP project during `agy` setup. |
 
-### Shared ACP broker
+Readiness is checked by running the CLI rather than by reading config:
+`agy --version` proves the binary is present, and `agy models` exits 0 only when
+you are signed in. Both are metadata calls and cost no credits.
 
-The plugin starts a shared ACP broker session so multiple commands reuse a single Gemini process. The broker starts on the first command that needs it and runs for the duration of the Claude Code session. If the broker is busy or unavailable, the plugin falls back to a direct Gemini CLI process automatically.
+### Per-job processes
+
+Each review or task spawns its own short-lived `agy`. There is no shared runtime
+to keep warm: print mode has no handshake to amortise, and resume works from a
+conversation id rather than a live process. Cancelling a job terminates its
+process tree, which is what stops `agy`.
 
 ### Execution modes
 
-- **Default** (`--yolo --sandbox`) -- Gemini can read and write files within the repository worktree, scoped by Gemini CLI's built-in sandbox mode (filesystem access limited to the working tree).
-- **Plan** (`--plan`) -- Read-only. Gemini proposes changes but does not execute them.
+- **Default for rescue** (`--dangerously-skip-permissions`) — Antigravity can read
+  and write files. Print mode cannot answer an interactive approval prompt, so
+  without this flag a write-capable run would stall.
+- **Plan** (`--plan`, i.e. `--mode plan`) — Antigravity proposes changes instead of
+  making them. See the caveat in [What it does](#what-it-does): this is a
+  behavioural request, not a sandbox.
+
+Reviews always use plan mode and never pass the approval bypass.
+
+### Models
+
+`agy` bakes the reasoning tier into the model slug, and its catalogue is not
+Google-only. Run `agy models` for the authoritative list. Aliases:
+
+| Alias | Resolves to |
+|---|---|
+| `flash` | `gemini-3.7-flash-<effort>` |
+| `flash-3.6`, `flash-3.5` | the matching Flash generation |
+| `pro` | `gemini-3.1-pro-<effort>` (only `low` and `high` exist) |
+| `sonnet` | `claude-sonnet-4-6` |
+| `opus` | `claude-opus-4-6-thinking` |
+| `gpt-oss` | `gpt-oss-120b-medium` |
+
+Because it is undefined whether a suffixed slug or a separate `--effort` wins,
+the plugin resolves model + effort into a single slug and then withholds
+`--effort`. `--effort` defaults to `medium`.
 
 ### Session persistence and timeouts
 
-Task sessions are indexed in the plugin's state directory (outside the working tree), enabling the `--resume` flag to continue from a prior thread (up to 20 recent sessions are retained).
+Conversations are indexed in the plugin's state directory (outside the working
+tree), so `--resume` continues a prior thread via `agy --conversation <id>` (up to
+20 recent conversations are retained).
 
-The default task turn timeout is 30 minutes. Override with `GEMINI_TASK_TIMEOUT_MS`:
+The default task turn timeout is 30 minutes, passed to `agy` as
+`--print-timeout`. Override with `ANTIGRAVITY_TASK_TIMEOUT_MS`:
 
 ```bash
-export GEMINI_TASK_TIMEOUT_MS=3600000  # 60 minutes
+export ANTIGRAVITY_TASK_TIMEOUT_MS=3600000  # 60 minutes
 ```
 
 ---
@@ -281,35 +328,35 @@ export GEMINI_TASK_TIMEOUT_MS=3600000  # 60 minutes
 ## Attribution
 
 > [!NOTE]
-> This plugin is derived from and inspired by OpenAI's [Codex plugin for Claude Code](https://github.com/openai/codex-plugin-cc), licensed under the Apache License 2.0. The broker lifecycle, state management, job control, rendering, and arg parsing modules are forked from that codebase with identifiers adapted for Google's Gemini CLI integration. See the [NOTICE](NOTICE) file for full attribution details.
+> This plugin is a fork of [gemini-plugin-cc](https://github.com/m-ghalib/gemini-plugin-cc) by Momin Abrar Ghalib, which is itself derived from OpenAI's [Codex plugin for Claude Code](https://github.com/openai/codex-plugin-cc). Both are licensed under the Apache License 2.0. The state management, job control, rendering and arg parsing modules trace back to the Codex plugin; the transport layer is new, because Antigravity CLI provides no ACP mode. See the [NOTICE](NOTICE) file for full attribution details.
 
 ---
 
 ## FAQ
 
 **Do I need a separate Google account?**
-You need Gemini CLI access. Configure your auth method in `~/.gemini/settings.json`. The setup command checks this for you.
+You need Antigravity CLI access. Configure your auth method in `~/.gemini/settings.json`. The setup command checks this for you.
 
 **Does the plugin run a separate process?**
-Yes. The plugin starts the Gemini CLI as a local process communicating via ACP (JSON-RPC 2.0 over stdio). A shared broker session keeps one Gemini process alive across multiple commands.
+Yes. The plugin starts the Antigravity CLI as a local process communicating via ACP (JSON-RPC 2.0 over stdio). A shared broker session keeps one Antigravity process alive across multiple commands.
 
 **What is ACP?**
-The Agent-Client Protocol is a JSON-RPC 2.0-based protocol used by the Gemini CLI for programmatic interaction. It supports session management, turn-based prompting, streaming updates, and session mode control.
+The Agent-Client Protocol is a JSON-RPC 2.0-based protocol used by the Antigravity CLI for programmatic interaction. It supports session management, turn-based prompting, streaming updates, and session mode control.
 
 **Can I use this alongside the Codex plugin?**
-Yes. Both plugins use separate namespaces (`/gemini:*` and `/codex:*`) and independent runtimes. They do not interfere with each other.
+Yes. Both plugins use separate namespaces (`/antigravity:*` and `/codex:*`) and independent runtimes. They do not interfere with each other.
 
-**What happens if Gemini is not authenticated?**
-The plugin detects this and tells you to run `/gemini:setup`. You can also run `gemini` interactively in a terminal to complete the OAuth flow.
+**What happens if Antigravity is not authenticated?**
+The plugin detects this and tells you to run `/antigravity:setup`. You can also run `antigravity` interactively in a terminal to complete the OAuth flow.
 
 **How does the review gate work?**
-When enabled via `/gemini:setup --enable-review-gate`, a `Stop` hook fires every time Claude is about to finish. The hook triggers a Gemini review of Claude's changes, giving you an automatic second opinion. Disable it with `/gemini:setup --disable-review-gate`.
+When enabled via `/antigravity:setup --enable-review-gate`, a `Stop` hook fires every time Claude is about to finish. The hook triggers an Antigravity review of Claude's changes, giving you an automatic second opinion. Disable it with `/antigravity:setup --disable-review-gate`.
 
-**Can I control which Gemini model is used?**
-Yes. Pass `--model <alias>` to `/gemini:rescue`. See the model aliases table above. If no model is specified, Gemini uses its default.
+**Can I control which Antigravity model is used?**
+Yes. Pass `--model <alias>` to `/antigravity:rescue`. See the model aliases table above. If no model is specified, Antigravity uses its default.
 
 > [!WARNING]
-> The default `--yolo --sandbox` mode allows Gemini to modify files in your repository. Make sure your work is committed or stashed before running rescue commands that may write to the worktree.
+> Rescue runs pass `--dangerously-skip-permissions`, which allows Antigravity to modify files in your repository without prompting. Commit or stash your work before running rescue commands. Note that `--plan` reduces the risk but is not a sandbox: the write tools remain available.
 
 ---
 

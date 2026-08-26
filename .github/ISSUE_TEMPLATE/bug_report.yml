@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug in the Gemini plugin for Claude Code
+description: Report a bug in the Antigravity plugin for Claude Code
 labels: ["bug"]
 body:
   - type: markdown
@@ -29,11 +29,11 @@ body:
       required: true
 
   - type: input
-    id: gemini-version
+    id: agy-version
     attributes:
-      label: Gemini CLI Version
-      description: Output of `gemini --version`
-      placeholder: "0.38.2"
+      label: Antigravity CLI Version
+      description: Output of `agy --version`
+      placeholder: "1.1.17"
     validations:
       required: true
 
@@ -62,13 +62,11 @@ body:
     id: auth-method
     attributes:
       label: Auth Method
-      description: Which auth type is configured in your Gemini settings?
+      description: How is `agy` authenticated?
       options:
-        - Google OAuth
-        - Gemini API key
-        - Google API key
-        - Vertex AI
-        - AI Gateway
+        - Google sign-in (OS keyring)
+        - Gemini API key (GEMINI_API_KEY)
+        - Enterprise / GCP project
         - Not sure
     validations:
       required: false

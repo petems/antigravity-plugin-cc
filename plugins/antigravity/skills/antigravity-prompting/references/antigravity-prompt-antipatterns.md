@@ -104,7 +104,7 @@ If a point is an inference, label it clearly.
 Bad:
 
 ```text
-Ask Antigravity to use its built-in review or "start review session" ACP method.
+Ask Antigravity to use a built-in review mode or "start review session" command.
 ```
 
-Antigravity has no built-in review mode and no review-start ACP method. All reviews are prompt-based through `/antigravity:review` or `/antigravity:adversarial-review`, which use the prompt templates in `prompts/adversarial-review.md` and the stop-review-gate flow. Do not invent a review-mode ACP call — it does not exist.
+Antigravity has no built-in review mode. All reviews are prompt-based through `/antigravity:review` or `/antigravity:adversarial-review`, which use the prompt templates in `prompts/adversarial-review.md` and the stop-review-gate flow. Do not invent a review-mode command — it does not exist.

@@ -32,7 +32,7 @@ Actively try to disprove the change.
 Look for violated invariants, missing guards, unhandled failure paths, and assumptions that stop being true under stress.
 Trace how bad inputs, retries, concurrent actions, or partially completed operations move through the code.
 If the user supplied a focus area, weight it heavily, but still report any other material issue you can defend.
-If you need deeper context on how a file is used elsewhere, call Antigravity CLI's built-in `codebase_investigator` subagent — it ships with the `codebase-investigation` skill and will return a focused map of call sites, invariants, and hidden dependencies before you finalize findings.
+If you need deeper context on how a file is used elsewhere, map it yourself with `grep_search` and `find_by_name`, then read the call sites with `view_file`, so your findings rest on actual usage rather than a shallow read.
 {{REVIEW_COLLECTION_GUIDANCE}}
 </review_method>
 

@@ -36,7 +36,7 @@ How to choose prompt shape:
 - Use `task --resume-last` for follow-up instructions on the same Antigravity thread. Send only the delta instruction instead of restating the whole prompt unless the direction changed materially.
 
 Use Antigravity's built-in subagents when the task benefits from dedicated exploration:
-- `codebase_investigator` (ships with the `codebase-investigation` skill) — invoke it inside a prompt when Antigravity needs to map call sites, trace invariants, or summarize a subsystem before answering. It is configured to use `gemini-3.1-pro-preview`. Mention it by name in the prompt body (e.g., "use the codebase_investigator subagent to map X before finalizing the fix") when you want Antigravity to reach for it instead of guessing from a shallow read.
+- Repo exploration tools — `grep_search`, `find_by_name`, `list_dir`, `view_file`. Name them in the prompt body (e.g. "grep_search for every caller of X and read them before proposing a fix") when you want Antigravity to ground its answer instead of guessing from a shallow read. For a wider sweep it can define its own helper via `define_subagent` / `invoke_subagent`.
 
 Working rules:
 - Prefer explicit prompt contracts over vague nudges.

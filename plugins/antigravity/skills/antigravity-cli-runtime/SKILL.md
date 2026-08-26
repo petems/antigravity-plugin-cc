@@ -18,7 +18,7 @@ Execution rules:
 - Use `task` for every rescue request, including diagnosis, planning, research, and explicit fix requests.
 - You may use the `antigravity-prompting` skill to rewrite the user's request into a tighter Antigravity prompt before the single `task` call.
 - That prompt drafting is the only Claude-side work allowed. Do not inspect the repo, solve the task yourself, or add independent analysis outside the forwarded prompt text.
-- Leave `--effort` unset unless the user explicitly requests a specific effort. The flag is accepted but has no effect yet (pending upstream ACP support for thinkingLevel).
+- Leave `--effort` unset unless the user explicitly requests a specific effort.
 - Leave model unset by default. Add `--model` only when the user explicitly asks for one.
 - Antigravity model aliases:
   - `pro` → `gemini-3.1-pro-preview`
@@ -30,13 +30,13 @@ Execution rules:
   - `2.5-flash-lite` → `gemini-2.5-flash-lite`
   - `auto` → `auto-antigravity-3`
   - `auto-2.5` → `auto-gemini-2.5`
-- Default invocation mode for rescue is `--yolo --sandbox` (Antigravity CLI built-in sandbox, filesystem scoped to the working tree). Opt out with `--plan` (maps to `--approval-mode plan`, read-only).
+- Rescue runs pass `--dangerously-skip-permissions`, because print mode cannot answer an interactive approval prompt. Opt out with `--plan`, which maps to `--mode plan`. `--mode plan` is a behavioural request, not a sandbox: the write tools stay available.
 
 Command selection:
 - Use exactly one `task` invocation per rescue handoff.
 - If the forwarded request includes `--background` or `--wait`, treat that as Claude-side execution control only. Strip it before calling `task`, and do not treat it as part of the natural-language task text.
 - If the forwarded request includes `--model`, normalize aliases from the table above and pass it through to `task`.
-- If the forwarded request includes `--effort`, pass it through to `task`. Accepted values: `low`, `medium`, `high` (accepted; pending upstream ACP support for thinkingLevel).
+- If the forwarded request includes `--effort`, pass it through to `task`. Accepted values: `low`, `medium`, `high`. Because most slugs encode a tier, the companion resolves model + effort into a single slug rather than sending both.
 - If the forwarded request includes `--plan`, pass it through to `task` as a runtime flag.
 - If the forwarded request includes `--resume`, strip that token from the task text and add `--resume-last`.
 - If the forwarded request includes `--fresh`, strip that token from the task text and do not add `--resume-last`.
@@ -51,5 +51,6 @@ Safety rules:
 - Return the stdout of the `task` command exactly as-is.
 - If the Bash call fails or Antigravity cannot be invoked, return nothing.
 
-ACP stability note:
-- The Antigravity ACP surface exposes methods like `session/new`, `session/prompt`, `session/cancel`, and `session/unstable_setSessionModel`. The `unstable_` prefix signals the method name may change. If ACP calls start failing with method-not-found errors, edit the method-name table at the top of `lib/acp-client.mjs` rather than rewriting the broker.
+Transport stability note:
+- `agy` has no ACP or JSON-RPC mode. Everything goes through print mode: `agy --print --input-format stream-json --output-format stream-json`, one NDJSON line per turn. Session settings (model, mode, permissions) are fixed at spawn time and cannot be changed mid-run.
+- The event shapes are undocumented and were captured from a live CLI (see `tests/fixtures/agy/`). If runs start returning empty output after an `agy` upgrade, re-capture a trace and compare against those fixtures before changing `lib/agy-client.mjs`.

@@ -1,4 +1,4 @@
-# Contributing to gemini-plugin-cc
+# Contributing to antigravity-plugin-cc
 
 Thank you for your interest in contributing! This guide covers the process for reporting issues, suggesting features, and submitting pull requests.
 
@@ -7,14 +7,14 @@ Thank you for your interest in contributing! This guide covers the process for r
 ### Prerequisites
 
 - Node.js 18.18 or later
-- Gemini CLI (`npm install -g @google/gemini-cli@0.38.2`)
-- A Google account with Gemini CLI access (for end-to-end testing)
+- Antigravity CLI (`curl -fsSL https://antigravity.google/cli/install.sh | bash`)
+- A Google account signed in to `agy` (for end-to-end testing). The unit suite needs neither, since it stands up fake executables on PATH.
 
 ### Dev Setup
 
 ```bash
-git clone https://github.com/m-ghalib/gemini-plugin-cc.git
-cd gemini-plugin-cc
+git clone https://github.com/petems/antigravity-plugin-cc.git
+cd antigravity-plugin-cc
 npm install
 npm test
 npm run build
@@ -32,7 +32,7 @@ Tests use Node's built-in test runner. No external test framework required.
 ### Project Structure
 
 ```
-plugins/gemini/
+plugins/antigravity/
   commands/         # Slash command definitions (.md frontmatter)
   agents/           # Subagent definitions
   hooks/            # Stop and SessionEnd hooks
@@ -46,10 +46,10 @@ tests/              # Test suite
 
 ## Reporting Issues
 
-- Use the [bug report template](https://github.com/m-ghalib/gemini-plugin-cc/issues/new?template=bug_report.yml) for bugs
-- Use the [feature request template](https://github.com/m-ghalib/gemini-plugin-cc/issues/new?template=feature_request.yml) for ideas
+- Use the [bug report template](https://github.com/petems/antigravity-plugin-cc/issues/new?template=bug_report.yml) for bugs
+- Use the [feature request template](https://github.com/petems/antigravity-plugin-cc/issues/new?template=feature_request.yml) for ideas
 - Check existing issues before opening a duplicate
-- Include your Gemini CLI version (`gemini --version`) and Node.js version
+- Include your Antigravity CLI version (`agy --version`) and Node.js version
 
 ## Pull Requests
 

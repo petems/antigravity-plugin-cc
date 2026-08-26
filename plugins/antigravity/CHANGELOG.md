@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased
+
+### Changed (breaking)
+
+- Migrated from Gemini CLI to Antigravity CLI (`agy`). Google
+  [retired Gemini CLI](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)
+  for consumer tiers on 2026-06-18.
+- Plugin renamed to `antigravity`; commands moved from `/gemini:*` to `/antigravity:*`.
+- Transport replaced. Antigravity CLI has no Agent-Client Protocol mode, so the
+  ACP client, the shared broker, its socket and named-pipe transports and its
+  PID/lockfile lifecycle are all gone, replaced by `agy` headless print mode over
+  NDJSON. Session settings are now fixed at spawn time.
+- Environment variables renamed: `GEMINI_COMPANION_SESSION_ID` ->
+  `ANTIGRAVITY_COMPANION_SESSION_ID`, `GEMINI_TASK_TIMEOUT_MS` ->
+  `ANTIGRAVITY_TASK_TIMEOUT_MS`. `GEMINI_API_KEY` is unchanged, since it is
+  `agy`'s own variable.
+- **Existing job state and resume history is orphaned.** The plugin rename changes
+  `CLAUDE_PLUGIN_DATA`, and ACP session ids are not valid `agy` conversation ids.
+- Model aliases rewritten. `agy` bakes the reasoning tier into the slug and also
+  offers Claude and GPT-OSS models; run `agy models` for the current list.
+- Reviews are no longer described as sandboxed. `--mode plan` is honoured by agent
+  convention, but the write tools remain available, so a wide `permissions.allow`
+  in `~/.gemini/antigravity-cli/settings.json` can still let a review write.
+  `/antigravity:setup` now warns about this.
+
+### Fixed
+
+- `--effort` now actually reaches the CLI; it was previously accepted and silently
+  discarded.
+- Touched-file reporting works again: `agy` uses PascalCase tool parameters
+  (`TargetFile`), which the previous snake_case-only lookup never matched.
+
+### Removed
+
+- The onboarding GIF, which still showed the old `/gemini:*` commands. To be
+  regenerated.
+
+
 ## 1.0.0
 
 - First public release as a standalone open-source repository.

@@ -26,7 +26,7 @@ Forwarding rules:
 - Do not use that skill to inspect the repository, reason through the problem yourself, draft a solution, or do any independent work beyond shaping the forwarded prompt text.
 - Do not inspect the repository, read files, grep, monitor progress, poll status, fetch results, cancel jobs, summarize output, or do any follow-up work of your own.
 - Do not call `review`, `adversarial-review`, `status`, `result`, or `cancel`. This subagent only forwards to `task`.
-- Leave `--effort` unset unless the user explicitly requests a specific reasoning effort. Accepted values: `low`, `medium`, `high` (accepted; pending upstream ACP support for thinkingLevel).
+- Leave `--effort` unset unless the user explicitly requests a specific reasoning effort. Accepted values: `low`, `medium`, `high`. Note that most model slugs already bake in a tier, so an explicit `--effort` selects the matching slug variant instead of being passed separately.
 - Leave model unset by default. Only add `--model` when the user explicitly asks for one.
 - Antigravity model alias map:
   - `pro` → `gemini-3.1-pro-preview`
@@ -40,8 +40,8 @@ Forwarding rules:
   - `auto-2.5` → `auto-gemini-2.5`
 - If the user asks for a concrete model name such as `antigravity-3-pro-preview`, pass it through with `--model`.
 - Treat `--effort <value>` and `--model <value>` as runtime controls and do not include them in the task text you pass through.
-- Default invocation is `--yolo --sandbox` (the companion applies this automatically for rescue runs). The rescue agent defaults to a write-capable Antigravity run.
-- `--plan` maps to Antigravity's `--approval-mode plan` (read-only planning run). Forward it as a runtime flag, not task text.
+- Rescue runs are write-capable: the companion passes `--dangerously-skip-permissions` so `agy` does not stall waiting for an approval that print mode cannot deliver. Pass `--plan` for a read-only planning run instead.
+- `--plan` maps to `agy --mode plan` (planning run, no approval bypass). Forward it as a runtime flag, not task text.
 - Treat `--resume` and `--fresh` as routing controls and do not include them in the task text you pass through.
 - `--resume` means add `--resume-last`.
 - `--fresh` means do not add `--resume-last`.

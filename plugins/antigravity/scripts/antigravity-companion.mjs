@@ -896,7 +896,7 @@ async function handleTaskWorker(argv) {
     { logFile }
   );
   // Detached worker has stdio:ignore, no open refs visible to us, but
-  // lingering broker sockets / ACP child handles can keep the loop alive.
+  // a lingering `agy` child handle can keep the loop alive.
   // The job is fully persisted by this point; force-exit to release the pid.
   process.exit(0);
 }

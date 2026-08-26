@@ -1,7 +1,8 @@
 /**
- * Antigravity model-specific ACP adapter. Mirrors the codex.mjs contract so
- * antigravity-companion.mjs can call runAntigravityTurn / runAntigravityReview without caring
- * about model details.
+ * Antigravity runtime adapter. Mirrors the codex.mjs contract so
+ * antigravity-companion.mjs can call runAntigravityTurn / runAntigravityReview
+ * without caring about transport details. The transport itself lives in
+ * agy-client.mjs (`agy` print mode over NDJSON).
  *
  * @typedef {((update: string | { message: string, phase?: string | null, sessionId?: string | null, turnId?: string | null, stderrMessage?: string | null, logTitle?: string | null, logBody?: string | null }) => void)} ProgressReporter
  */

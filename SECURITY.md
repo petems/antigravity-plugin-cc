@@ -17,17 +17,17 @@ You should receive a response within 72 hours. We will work with you to understa
 
 ## Scope
 
-This policy covers the `gemini-plugin-cc` plugin code, including:
+This policy covers the `antigravity-plugin-cc` plugin code, including:
 
 - ACP client and broker lifecycle
 - Auth discovery and credential handling
 - Stop-hook review gate
 - Job state management
-- All scripts in `plugins/gemini/scripts/`
+- All scripts in `plugins/antigravity/scripts/`
 
 ## Out of Scope
 
-- Vulnerabilities in the Gemini CLI itself (report to [Google](https://github.com/google-gemini/gemini-cli))
+- Vulnerabilities in the Antigravity CLI itself (report to [Google](https://github.com/google-antigravity/antigravity-cli))
 - Vulnerabilities in Claude Code (report to [Anthropic](https://github.com/anthropics/claude-code))
 - Issues with third-party dependencies not shipped by this plugin
 

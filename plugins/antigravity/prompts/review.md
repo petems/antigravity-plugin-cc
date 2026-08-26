@@ -20,7 +20,7 @@ Read the context and trace the highest-risk paths first.
 Note any invariants the change relies on, then check whether the change actually preserves them.
 Where the diff is small or self-contained, be decisive about whether it is safe.
 Where the diff touches shared state, persistence, auth, or failure handling, dig into second-order effects.
-If you need deeper context you can call Antigravity CLI's built-in `codebase_investigator` subagent to explore the repo before drafting findings — it has the `codebase-investigation` skill loaded by default.
+If you need deeper context, explore the repo before drafting findings using `grep_search`, `find_by_name`, `list_dir` and `view_file`.
 {{REVIEW_COLLECTION_GUIDANCE}}
 </review_method>
 
