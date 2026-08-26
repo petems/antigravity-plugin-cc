@@ -111,7 +111,7 @@ function printUsage() {
   console.log(
     [
       "Usage:",
-      "  node scripts/antigravity-companion.mjs setup [--enable-review-gate|--disable-review-gate] [--json]",
+      "  node scripts/antigravity-companion.mjs setup [--verify] [--enable-review-gate|--disable-review-gate] [--json]",
       "  node scripts/antigravity-companion.mjs review [--wait|--background] [--base <ref>] [--scope <auto|working-tree|branch>] [focus text]",
       "  node scripts/antigravity-companion.mjs adversarial-review [--wait|--background] [--base <ref>] [--scope <auto|working-tree|branch>] [focus text]",
       "  node scripts/antigravity-companion.mjs task [--background] [--write] [--plan] [--resume-last|--resume|--fresh] [--model <model|alias>] [--effort <low|medium|high>] [prompt]",
@@ -364,7 +364,14 @@ function describeRunFailure(result) {
   }
   if (result.error) return String(result.error?.message ?? result.error);
   if ((result.notices ?? []).length > 0) return result.notices.join(" ");
-  return result.stderr;
+  // cleanAntigravityStderr returns "" for a clean run, and "" is not nullish, so
+  // returning it would leave parseStructuredOutput's default unused and render
+  // an empty "Parse error:" line that hides the real cause.
+  if (result.stderr?.trim()) return result.stderr.trim();
+  return (
+    "Antigravity returned no parseable output and no error detail. " +
+    "Re-run with --json to inspect the raw response."
+  );
 }
 
 function buildReviewPrompt(context, focusText, reviewName) {

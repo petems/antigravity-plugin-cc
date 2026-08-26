@@ -103,10 +103,21 @@ test("hooks keep session-end cleanup and stop gating enabled", () => {
   assert.match(source, /session-lifecycle-hook\.mjs/);
 });
 
-test("setup command can offer Antigravity install and toggle review gate", () => {
+test("setup command reports readiness without installing or authenticating", () => {
   const setup = read("commands/setup.md");
   assert.match(setup, /argument-hint:.*--verify/);
   assert.match(setup, /argument-hint:.*--enable-review-gate/);
-  assert.match(setup, /AskUserQuestion/);
   assert.match(setup, /antigravity-companion\.mjs" setup/);
+
+  // Setup must not run the installer itself: agy ships as a shell installer, and
+  // piping a remote script into a shell is the user's call, not Claude's. The
+  // allowlist must not grant the shell access that would make it possible.
+  assert.doesNotMatch(setup, /AskUserQuestion/);
+  assert.doesNotMatch(setup, /allowed-tools:.*curl/);
+  assert.doesNotMatch(setup, /allowed-tools:.*Bash\(npm/);
+
+  // Sign-in is an interactive browser flow, so it must be delegated too.
+  assert.match(setup, /terminal outside Claude Code/);
+  // The permission gate is the most common cause of an empty review.
+  assert.match(setup, /permissions\.allow/);
 });

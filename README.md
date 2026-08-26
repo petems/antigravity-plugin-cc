@@ -31,22 +31,22 @@ curl -fsSL https://antigravity.google/cli/install.sh | bash
 antigravity-plugin-cc gives Claude Code a local Antigravity companion for code
 review, adversarial review, and delegated task work. It drives
 [Google's Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)
-in headless print mode — `agy --print --input-format stream-json --output-format
+in headless print mode — `agy --input-format stream-json --output-format
 stream-json`, one NDJSON message per turn — so Claude and Antigravity can work
 side by side on the same repository.
 
 The plugin exposes seven slash commands plus the `antigravity-rescue` subagent.
-Reviews run with `--mode plan` and no approval bypass. Rescue passes
-`--dangerously-skip-permissions` so it can actually edit files; use `--plan` for
-a read-only planning run.
+Reviews withhold `--dangerously-skip-permissions`. Rescue passes it, so it can
+actually edit files; use `--plan` for a planning run.
 
-> **On "read-only":** `--mode plan` asks the agent to plan rather than edit, and
-> in practice it does. It is not a sandbox. Verified against `agy` 1.1.17, the
-> write tools stay available under plan mode and `write_to_file` still succeeds —
-> the agent redirects it to its own artifact directory by convention. The only
-> hard gate is the `permissions.allow` list in
-> `~/.gemini/antigravity-cli/settings.json`; `/antigravity:setup` warns when
-> yours is wide enough to let a review write to the worktree.
+> **On "read-only":** reviews do not use `--mode plan`. Verified against `agy`
+> 1.1.21, plan mode makes the agent write an implementation-plan artifact and ask
+> for approval instead of answering, which is the wrong shape for a review — and
+> it does not remove the write tools. What actually protects the worktree is the
+> permission gate: headless `agy` auto-denies any tool without an explicit rule,
+> which is a genuine hard denial. That makes the `permissions.allow` list in
+> `~/.gemini/antigravity-cli/settings.json` the real boundary in both directions —
+> see [Permissions](#permissions-required-for-reviews-to-work).
 
 ## Commands
 
@@ -199,7 +199,7 @@ Accepts an optional job ID. Defaults to the latest finished job.
 
 ### `/antigravity:cancel`
 
-Cancels an active background Antigravity job by sending an ACP cancel request to the running session.
+Cancels an active background Antigravity job by terminating its process tree. Print mode has no cancel request; killing the job also kills its `agy` child.
 
 Accepts an optional job ID. Defaults to the latest active job.
 
@@ -222,7 +222,7 @@ If `agy` is not on `PATH`, points you at the official installer (`curl -fsSL htt
 
 | Flag | Description |
 |---|---|
-| `--verify` | Confirm credentials work end-to-end via ACP handshake (requires Antigravity CLI) |
+| `--verify` | Confirm credentials work end-to-end by calling `agy models` (requires Antigravity CLI) |
 | `--enable-review-gate` | Enable the stop-time review gate (Antigravity reviews Claude's work before stopping) |
 | `--disable-review-gate` | Disable the stop-time review gate |
 
@@ -247,7 +247,7 @@ The plugin drives the Antigravity CLI in **headless print mode**. Antigravity CL
 has no Agent-Client Protocol or JSON-RPC-over-stdio mode, so every run is:
 
 ```sh
-agy --print --input-format stream-json --output-format stream-json
+agy --input-format stream-json --output-format stream-json
 ```
 
 One NDJSON message on stdin starts a turn; `agy` streams back an `init` event,
@@ -256,7 +256,7 @@ mid-session control channel, the model, mode and permissions are fixed when the
 process starts and cannot be renegotiated mid-run.
 
 The event shapes are undocumented. Those the plugin relies on were captured from
-a live `agy` 1.1.17 and are checked in as fixtures under `tests/fixtures/agy/`,
+a live `agy` 1.1.21 and are checked in as fixtures under `tests/fixtures/agy/`,
 which the test suite replays. If runs start returning empty output after an `agy`
 upgrade, re-capture a trace and diff it against those fixtures first.
 
@@ -318,11 +318,11 @@ process tree, which is what stops `agy`.
 - **Default for rescue** (`--dangerously-skip-permissions`) — Antigravity can read
   and write files. Print mode cannot answer an interactive approval prompt, so
   without this flag a write-capable run would stall.
-- **Plan** (`--plan`, i.e. `--mode plan`) — Antigravity proposes changes instead of
-  making them. See the caveat in [What it does](#what-it-does): this is a
-  behavioural request, not a sandbox.
+- **Plan** (`--plan`, i.e. `--mode plan`) — Antigravity writes a plan artifact and
+  asks for approval instead of acting. Useful for rescue, but a poor fit for
+  reviews, which is why reviews do not use it.
 
-Reviews always use plan mode and never pass the approval bypass.
+Reviews never pass the approval bypass, and do not use plan mode.
 
 ### Models
 
@@ -367,19 +367,22 @@ export ANTIGRAVITY_TASK_TIMEOUT_MS=3600000  # 60 minutes
 ## FAQ
 
 **Do I need a separate Google account?**
-You need Antigravity CLI access. Configure your auth method in `~/.gemini/settings.json`. The setup command checks this for you.
+You need Antigravity CLI access. Run `agy` in a terminal and complete the Google sign-in; credentials go to the OS keyring. The setup command checks this for you.
 
 **Does the plugin run a separate process?**
-Yes. The plugin starts the Antigravity CLI as a local process communicating via ACP (JSON-RPC 2.0 over stdio). A shared broker session keeps one Antigravity process alive across multiple commands.
+Yes. Each review or task spawns its own short-lived `agy` in headless print mode, talking NDJSON over stdio. There is no shared runtime to keep warm — print mode has no handshake to amortise, and resume works from a conversation id rather than a live process.
 
-**What is ACP?**
-The Agent-Client Protocol is a JSON-RPC 2.0-based protocol used by the Antigravity CLI for programmatic interaction. It supports session management, turn-based prompting, streaming updates, and session mode control.
+**Why not the Agent-Client Protocol, like the Codex and Gemini plugins?**
+Antigravity CLI does not implement it. `agy` has no ACP or JSON-RPC-over-stdio mode ([antigravity-cli#31](https://github.com/google-antigravity/antigravity-cli/issues/31) requests one), so this plugin uses the officially supported headless print mode instead.
+
+**A review returned nothing. Why?**
+Almost certainly the permission gate. Headless `agy` auto-denies any tool without an explicit rule and still reports success, so a review with no read permissions produces an empty result. See [Permissions](#permissions-required-for-reviews-to-work).
 
 **Can I use this alongside the Codex plugin?**
 Yes. Both plugins use separate namespaces (`/antigravity:*` and `/codex:*`) and independent runtimes. They do not interfere with each other.
 
 **What happens if Antigravity is not authenticated?**
-The plugin detects this and tells you to run `/antigravity:setup`. You can also run `antigravity` interactively in a terminal to complete the OAuth flow.
+The plugin detects this and tells you to run `/antigravity:setup`. Sign in by running `agy` in a terminal outside Claude Code — the flow needs a browser.
 
 **How does the review gate work?**
 When enabled via `/antigravity:setup --enable-review-gate`, a `Stop` hook fires every time Claude is about to finish. The hook triggers an Antigravity review of Claude's changes, giving you an automatic second opinion. Disable it with `/antigravity:setup --disable-review-gate`.

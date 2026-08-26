@@ -216,6 +216,14 @@ test("an empty allowlist blocks reads, so reviews would return nothing", () => {
   assert.deepEqual(risk.writeCapable, []);
 });
 
+test("a shell-only allowlist still blocks reads", () => {
+  // command(git) does not permit read_file/list_dir/grep_search, so it must not
+  // suppress the warning: reviews would still auto-deny and return nothing.
+  const risk = permissionRisk({ permissions: { allow: ["command(git)"] } });
+  assert.deepEqual(risk.execCapable, ["command(git)"]);
+  assert.equal(risk.blocksReads, true);
+});
+
 test("a read rule unblocks reviews", () => {
   const risk = permissionRisk({ permissions: { allow: ["read_file(.)"] } });
   assert.equal(risk.blocksReads, false);

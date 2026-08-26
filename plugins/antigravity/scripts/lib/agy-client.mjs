@@ -195,6 +195,17 @@ export class AgyClient {
       this.stderr += chunk;
     });
 
+    // agy can exit before a prompt line is flushed -- notably when it rejects
+    // the argv and exits 2. Node emits 'error' on the stream as well as passing
+    // it to the write callback, and with no listener that becomes an uncaught
+    // exception that kills the companion, so the caller never sees the failure.
+    this.proc.stdin.on("error", (error) => {
+      const reject = this.rejectTurn;
+      this.resolveTurn = null;
+      this.rejectTurn = null;
+      if (reject) reject(error);
+    });
+
     this.proc.on("error", (error) => this.handleExit(error));
     this.proc.on("exit", (code, signal) => {
       const failed = code !== 0 && !this.closed;

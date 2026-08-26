@@ -33,7 +33,7 @@ body:
     attributes:
       label: Antigravity CLI Version
       description: Output of `agy --version`
-      placeholder: "1.1.17"
+      placeholder: "1.1.21"
     validations:
       required: true
 

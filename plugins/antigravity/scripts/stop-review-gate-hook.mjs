@@ -168,7 +168,13 @@ function runStopReview(cwd, input = {}) {
   const prompt = buildStopReviewPrompt(input);
   const childEnv = {
     ...process.env,
-    ...(input.session_id ? { [SESSION_ID_ENV]: input.session_id } : {})
+    ...(input.session_id ? { [SESSION_ID_ENV]: input.session_id } : {}),
+    // The companion defaults to a 30-minute turn, which outlives this hook's
+    // 15-minute spawnSync timeout. spawnSync only signals its direct child, so
+    // the undetached agy grandchild would never reach AgyClient.close() and
+    // could keep running after the hook reported a timeout. Give agy a budget
+    // that expires first.
+    ANTIGRAVITY_TASK_TIMEOUT_MS: String(Math.floor(STOP_REVIEW_TIMEOUT_MS * 0.8))
   };
   const result = spawnSync(process.execPath, [scriptPath, "task", "--plan", "--json", prompt], {
     cwd,

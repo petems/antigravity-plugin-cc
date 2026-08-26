@@ -321,3 +321,16 @@ test("the workspace is always declared with --add-dir", () => {
   assert.ok(at !== -1, "--add-dir must be present");
   assert.equal(args[at + 1], "/repo");
 });
+
+test("stdin EPIPE rejects the turn instead of crashing the process", async () => {
+  // agy exits 2 when it rejects the argv, which can race the prompt write. With
+  // no 'error' listener on stdin, Node turns that EPIPE into an uncaught
+  // exception that kills the companion. Observed on Linux CI, not on macOS.
+  const dir = makeTempDir("agy-epipe-");
+  const bin = path.join(dir, "agy");
+  writeExecutable(bin, ["#!/bin/sh", 'echo "bad argv" >&2', "exit 2"].join("\n"));
+
+  const client = await AgyClient.connect(process.cwd(), { bin });
+  await assert.rejects(() => client.prompt("probe"));
+  await client.close();
+});

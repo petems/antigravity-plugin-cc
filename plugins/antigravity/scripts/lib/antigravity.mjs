@@ -563,7 +563,11 @@ export function getAgyPermissionRisk(options = {}) {
     writeCapable: allowed.filter((entry) => WRITE_CAPABLE_PERMISSION.test(entry)),
     readCapable,
     execCapable,
-    blocksReads: !autoProceeds && readCapable.length === 0 && execCapable.length === 0
+    // Only read rules unblock reads. A shell rule like command(git) does not
+    // permit read_file, list_dir, grep_search or find_by_name, so counting it
+    // here suppressed the warning while reviews still auto-denied and returned
+    // nothing.
+    blocksReads: !autoProceeds && readCapable.length === 0
   };
 }
 

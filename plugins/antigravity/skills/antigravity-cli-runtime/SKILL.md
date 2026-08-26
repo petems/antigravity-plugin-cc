@@ -30,7 +30,7 @@ Execution rules:
   - `2.5-flash-lite` → `gemini-2.5-flash-lite`
   - `auto` → `auto-antigravity-3`
   - `auto-2.5` → `auto-gemini-2.5`
-- Rescue runs pass `--dangerously-skip-permissions`, because print mode cannot answer an interactive approval prompt. Opt out with `--plan`, which maps to `--mode plan`. `--mode plan` is a behavioural request, not a sandbox: the write tools stay available.
+- Rescue runs pass `--dangerously-skip-permissions`, because print mode cannot answer an interactive approval prompt. Opt out with `--plan`, which maps to `--mode plan`. `--plan` is not read-only: it asks the agent to plan rather than act, but the write tools stay available and any rule in `permissions.allow` still applies. Reviews get their read-only behaviour by withholding the approval bypass, not from `--mode`.
 
 Command selection:
 - Use exactly one `task` invocation per rescue handoff.
@@ -52,5 +52,5 @@ Safety rules:
 - If the Bash call fails or Antigravity cannot be invoked, return nothing.
 
 Transport stability note:
-- `agy` has no ACP or JSON-RPC mode. Everything goes through print mode: `agy --print --input-format stream-json --output-format stream-json`, one NDJSON line per turn. Session settings (model, mode, permissions) are fixed at spawn time and cannot be changed mid-run.
+- `agy` has no ACP or JSON-RPC mode. Everything goes through print mode: `agy --input-format stream-json --output-format stream-json`, one NDJSON line per turn. Session settings (model, mode, permissions) are fixed at spawn time and cannot be changed mid-run.
 - The event shapes are undocumented and were captured from a live CLI (see `tests/fixtures/agy/`). If runs start returning empty output after an `agy` upgrade, re-capture a trace and compare against those fixtures before changing `lib/agy-client.mjs`.
