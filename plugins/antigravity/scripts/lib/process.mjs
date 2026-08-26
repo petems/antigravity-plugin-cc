@@ -9,14 +9,23 @@ export function runCommand(command, args = [], options = {}) {
     input: options.input,
     maxBuffer: options.maxBuffer,
     stdio: options.stdio ?? "pipe",
-    shell: process.platform === "win32" ? (process.env.SHELL || true) : false,
+    // Default off. Running through a shell on Windows means argv goes through
+    // shell parsing, so a user-supplied value (e.g. --base) reaching `git`
+    // would be a command-injection vector. Only callers that genuinely need a
+    // shell -- npm, which is npm.cmd on Windows -- opt in.
+    shell: options.shell === true && process.platform === "win32"
+      ? (process.env.SHELL || true)
+      : false,
     windowsHide: true
   });
 
   return {
     command,
     args,
-    status: result.status ?? 0,
+    // Preserve null when the process was killed by a signal. Coercing it to 0
+    // made a signal-terminated command look successful, so callers accepted
+    // truncated stdout -- for `git diff` that means reviewing a partial diff.
+    status: result.signal ? null : (result.status ?? 0),
     signal: result.signal ?? null,
     stdout: result.stdout ?? "",
     stderr: result.stderr ?? "",
@@ -26,6 +35,9 @@ export function runCommand(command, args = [], options = {}) {
 
 export function runCommandChecked(command, args = [], options = {}) {
   const result = runCommand(command, args, options);
+  if (result.signal) {
+    throw new Error(formatCommandFailure(result));
+  }
   if (result.error) {
     throw result.error;
   }
@@ -101,19 +113,23 @@ export function terminateProcessTree(pid, options = {}) {
     killImpl(-pid, "SIGTERM");
     return { attempted: true, delivered: true, method: "process-group" };
   } catch (error) {
-    if (error?.code !== "ESRCH") {
-      try {
-        killImpl(pid, "SIGTERM");
-        return { attempted: true, delivered: true, method: "process" };
-      } catch (innerError) {
-        if (innerError?.code === "ESRCH") {
-          return { attempted: true, delivered: false, method: "process" };
-        }
-        throw innerError;
-      }
+    if (error?.code !== "ESRCH" && error?.code !== "EPERM") {
+      throw error;
     }
 
-    return { attempted: true, delivered: false, method: "process-group" };
+    // ESRCH on -pid means "no such process group", which does not imply the
+    // process is gone: a child that is not a group leader has no group of its
+    // own. Since `agy` is now spawned undetached, that is the normal case, so
+    // giving up here would leave the target running.
+    try {
+      killImpl(pid, "SIGTERM");
+      return { attempted: true, delivered: true, method: "process" };
+    } catch (innerError) {
+      if (innerError?.code === "ESRCH") {
+        return { attempted: true, delivered: false, method: "process" };
+      }
+      throw innerError;
+    }
   }
 }
 

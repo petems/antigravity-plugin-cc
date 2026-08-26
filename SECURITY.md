@@ -19,8 +19,10 @@ You should receive a response within 72 hours. We will work with you to understa
 
 This policy covers the `antigravity-plugin-cc` plugin code, including:
 
-- ACP client and broker lifecycle
-- Auth discovery and credential handling
+- The `agy` print-mode transport and per-job process lifecycle
+- Auth and readiness probing (`agy --version`, `agy models`)
+- Tool-permission handling, including how `permissions.allow` in
+  `~/.gemini/antigravity-cli/settings.json` bounds what a review can do
 - Stop-hook review gate
 - Job state management
 - All scripts in `plugins/antigravity/scripts/`

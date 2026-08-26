@@ -243,7 +243,9 @@ function firstMeaningfulLine(text, fallback) {
 async function buildSetupReport(cwd, actionsTaken = []) {
   const workspaceRoot = resolveWorkspaceRoot(cwd);
   const nodeStatus = binaryAvailable("node", ["--version"], { cwd });
-  const npmStatus = binaryAvailable("npm", ["--version"], { cwd });
+  // npm is npm.cmd on Windows, which spawnSync cannot launch without a shell.
+  // node, git and agy are real executables and must not get one.
+  const npmStatus = binaryAvailable("npm", ["--version"], { cwd, shell: true });
   const agyStatus = getAntigravityAvailability(cwd);
   const authStatus = await getAntigravityAuthStatus(cwd);
   const config = getConfig(workspaceRoot);

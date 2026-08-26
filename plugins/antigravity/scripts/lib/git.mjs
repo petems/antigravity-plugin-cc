@@ -81,6 +81,11 @@ export function ensureGitRepository(cwd) {
   if (errorCode === "ENOENT") {
     throw new Error("git is not installed. Install Git and retry.");
   }
+  // Any other spawn failure (EACCES, EMFILE, EAGAIN) must not fall through:
+  // with status coerced to 0 this used to return an empty repository root.
+  if (result.error) {
+    throw new Error(`Could not run git: ${result.error.message ?? errorCode ?? "unknown error"}`);
+  }
   if (result.status !== 0) {
     throw new Error("This command must run inside a Git repository.");
   }

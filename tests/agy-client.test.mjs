@@ -250,7 +250,13 @@ test("a turn rejects when agy dies before returning a result", async () => {
   writeExecutable(bin, ["#!/bin/sh", 'echo "boom" >&2', "exit 3"].join("\n"));
 
   const client = await AgyClient.connect(process.cwd(), { bin });
-  await assert.rejects(() => client.prompt("probe"), /agy exited unexpectedly|boom/);
+  // Which error surfaces is a race: on Linux the stdin write fails with EPIPE
+  // first, on macOS the exit handler wins. The guarantee under test is that the
+  // turn rejects rather than hanging or crashing the process, so accept either.
+  await assert.rejects(() => client.prompt("probe"), (error) => {
+    assert.match(String(error?.message ?? error), /EPIPE|agy exited unexpectedly|boom/);
+    return true;
+  });
   await client.close();
 });
 

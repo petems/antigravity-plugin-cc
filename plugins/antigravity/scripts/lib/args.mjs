@@ -25,7 +25,13 @@ export function parseArgs(argv, config = {}) {
     }
 
     if (token.startsWith("--")) {
-      const [rawKey, inlineValue] = token.slice(2).split("=", 2);
+      // JS split with a limit truncates rather than keeping the remainder the
+      // way Python's maxsplit does: "cwd=/a=b".split("=", 2) drops "b". Split
+      // manually so values containing "=" survive.
+      const body = token.slice(2);
+      const equals = body.indexOf("=");
+      const rawKey = equals === -1 ? body : body.slice(0, equals);
+      const inlineValue = equals === -1 ? undefined : body.slice(equals + 1);
       const key = aliasMap[rawKey] ?? rawKey;
 
       if (booleanOptions.has(key)) {
@@ -86,7 +92,9 @@ export function splitRawArgumentString(raw) {
       continue;
     }
 
-    if (character === "\\") {
+    // POSIX shells treat a backslash literally inside single quotes, so
+    // 'C:\\Users\\foo' must keep its separators.
+    if (character === "\\" && quote !== "'") {
       escaping = true;
       continue;
     }
