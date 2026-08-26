@@ -76,7 +76,7 @@ const WindowChrome = () => (
       <span style={{...styles.dot, backgroundColor: colors.amber}} />
       <span style={{...styles.dot, backgroundColor: colors.green}} />
     </div>
-    <div style={styles.title}>gemini-plugin-cc</div>
+    <div style={styles.title}>antigravity-plugin-cc</div>
   </div>
 );
 
@@ -87,7 +87,7 @@ const Terminal = ({frame}: {frame: number}) => (
         <span style={styles.headerLabel}>Claude Code</span>
         <span style={styles.headerText}> ~/GitHub/app</span>
       </div>
-      <div style={styles.headerPill}>Gemini companion ready</div>
+      <div style={styles.headerPill}>Antigravity companion ready</div>
     </div>
     <div style={styles.rule} />
     <div style={styles.transcript}>
@@ -98,7 +98,7 @@ const Terminal = ({frame}: {frame: number}) => (
     <ReviewCard frame={frame} />
     {frame < reviewCardStart ? (
       <div style={styles.footer}>
-        opus · high · plugin namespace /gemini:* · local ACP over stdio
+        opus · high · plugin namespace /antigravity:* · agy print mode over NDJSON
       </div>
     ) : null}
   </div>
@@ -204,7 +204,7 @@ const StatusRail = ({frame}: {frame: number}) => (
       })}
     </div>
     <div style={styles.statusNote}>
-      One plugin install. One Gemini CLI verify. One review loop.
+      One plugin install. One Antigravity CLI verify. One review loop.
     </div>
   </div>
 );
@@ -225,7 +225,7 @@ const ReviewCard = ({frame}: {frame: number}) => {
         transform: `translateY(${y}px)`,
       }}
     >
-      <div style={styles.reviewLabel}>Gemini review</div>
+      <div style={styles.reviewLabel}>Antigravity review</div>
       <div style={styles.reviewMetrics}>
         <Metric label="blocking" value="0" />
         <Metric label="follow-ups" value="2" />

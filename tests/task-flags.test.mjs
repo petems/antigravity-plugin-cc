@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs } from "../plugins/gemini/scripts/lib/args.mjs";
+import { parseArgs } from "../plugins/antigravity/scripts/lib/args.mjs";
 
 const TASK_CONFIG = {
   valueOptions: ["model", "effort", "cwd", "prompt-file"],

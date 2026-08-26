@@ -3,7 +3,7 @@ import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { collectReviewContext, resolveReviewTarget } from "../plugins/gemini/scripts/lib/git.mjs";
+import { collectReviewContext, ensureGitRepository, resolveReviewTarget } from "../plugins/antigravity/scripts/lib/git.mjs";
 import { initGitRepo, makeTempDir, run } from "./helpers.mjs";
 
 test("resolveReviewTarget prefers working tree when repo is dirty", () => {
@@ -180,4 +180,28 @@ test("collectReviewContext keeps untracked file content in lightweight working t
   assert.doesNotMatch(context.content, /TRACKED_MARKER_[AB]/);
   assert.match(context.content, /## Untracked Files/);
   assert.match(context.content, /UNTRACKED_RISK_MARKER/);
+});
+
+test("ensureGitRepository rejects a spawn failure instead of returning an empty root", () => {
+  // With status coerced to 0, any non-ENOENT spawn error (EACCES, EMFILE) fell
+  // through to `return result.stdout.trim()` and yielded "" as the repo root.
+  const source = fs.readFileSync(
+    new URL("../plugins/antigravity/scripts/lib/git.mjs", import.meta.url),
+    "utf8"
+  );
+  const fn = source.slice(
+    source.indexOf("export function ensureGitRepository"),
+    source.indexOf("export function getRepoRoot")
+  );
+  assert.match(fn, /if \(result\.error\)/, "must reject any spawn error");
+  assert.ok(
+    fn.indexOf("if (result.error)") < fn.indexOf("if (result.status !== 0)"),
+    "the error check must precede the status check"
+  );
+});
+
+test("ensureGitRepository still resolves a real repository", () => {
+  const root = ensureGitRepository(process.cwd());
+  assert.ok(root.length > 0);
+  assert.ok(fs.existsSync(path.join(root, ".git")));
 });

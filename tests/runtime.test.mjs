@@ -6,11 +6,11 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { makeTempDir, writeExecutable } from "./helpers.mjs";
-import { saveState } from "../plugins/gemini/scripts/lib/state.mjs";
+import { saveState } from "../plugins/antigravity/scripts/lib/state.mjs";
 
 const COMPANION_SCRIPT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../plugins/gemini/scripts/gemini-companion.mjs"
+  "../plugins/antigravity/scripts/antigravity-companion.mjs"
 );
 
 function seedState(workspace, jobs) {
@@ -36,10 +36,10 @@ function runCompanionCommand(workspace, pluginDataDir, args) {
       NODE_NO_WARNINGS: "1",
       CLAUDE_PLUGIN_ROOT: path.resolve(
         path.dirname(fileURLToPath(import.meta.url)),
-        "../plugins/gemini"
+        "../plugins/antigravity"
       ),
       CLAUDE_PLUGIN_DATA: pluginDataDir,
-      GEMINI_COMPANION_SESSION_ID: "test-session-1"
+      ANTIGRAVITY_COMPANION_SESSION_ID: "test-session-1"
     },
     encoding: "utf8",
     timeout: 5000
@@ -118,7 +118,7 @@ test("stop-gate prompt is detected and marked in task metadata", () => {
   const pluginDataDir = seedState(workspace, jobs);
   const binDir = path.join(workspace, "bin");
   fs.mkdirSync(binDir, { recursive: true });
-  writeExecutable(path.join(binDir, "gemini"), '#!/bin/sh\necho "1.0.0"');
+  writeExecutable(path.join(binDir, "agy"), '#!/bin/sh\necho "1.0.0"');
 
   const stopGatePrompt = "Run a stop-gate review of the previous Claude turn. Some additional instructions.";
   const result = spawnSync(
@@ -132,22 +132,22 @@ test("stop-gate prompt is detected and marked in task metadata", () => {
         NODE_NO_WARNINGS: "1",
         CLAUDE_PLUGIN_ROOT: path.resolve(
           path.dirname(fileURLToPath(import.meta.url)),
-          "../plugins/gemini"
+          "../plugins/antigravity"
         ),
         CLAUDE_PLUGIN_DATA: pluginDataDir,
-        GEMINI_COMPANION_SESSION_ID: "test-session-1"
+        ANTIGRAVITY_COMPANION_SESSION_ID: "test-session-1"
       },
       encoding: "utf8",
       timeout: 10000
     }
   );
 
-  // The task will fail because there's no real Gemini CLI ACP, but the job
+  // The task will fail because there's no real Antigravity CLI ACP, but the job
   // record should still be written with the stopGate marker and title.
   const stateFile = path.join(pluginDataDir, workspace, "state.json");
   if (fs.existsSync(stateFile)) {
     const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
-    const gateJob = state.jobs.find((j) => j.title === "Gemini Stop Gate Review");
+    const gateJob = state.jobs.find((j) => j.title === "Antigravity Stop Gate Review");
     if (gateJob) {
       assert.equal(gateJob.stopGate, true, "stop-gate job should have stopGate marker");
     }
@@ -155,66 +155,32 @@ test("stop-gate prompt is detected and marked in task metadata", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Fix 3: ACP client capabilities
+// Fix 2: connectivity verification stays non-blocking
 // ---------------------------------------------------------------------------
 
-test("ACP client does not advertise unimplemented fs capabilities", async () => {
-  const acpClientPath = path.resolve(
+test("verifyAntigravityConnectivity probes agy without blocking the event loop", async () => {
+  const runtimePath = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
-    "../plugins/gemini/scripts/lib/acp-client.mjs"
+    "../plugins/antigravity/scripts/lib/antigravity.mjs"
   );
-  const wrapper = [
-    `const mod = await import(${JSON.stringify("file://" + acpClientPath)});`,
-    `// The module doesn't export DEFAULT_CLIENT_CAPABILITIES directly,`,
-    `// so we check via the AcpClient constructor or the exported class.`,
-    `// For a unit test, we import and inspect.`,
-    `process.stdout.write("ok");`
-  ].join("\n");
-  const tmpDir = makeTempDir("acp-cap-");
-  const wrapperFile = path.join(tmpDir, "check.mjs");
-  fs.writeFileSync(wrapperFile, wrapper);
+  const source = fs.readFileSync(runtimePath, "utf8");
 
-  const result = spawnSync(process.execPath, [wrapperFile], {
-    cwd: tmpDir,
-    env: {
-      HOME: tmpDir,
-      PATH: process.env.PATH,
-      NODE_NO_WARNINGS: "1"
-    },
-    encoding: "utf8",
-    timeout: 5000
-  });
-  assert.equal(result.status, 0, `module should load without errors: ${result.stderr}`);
-
-  // Verify the source file directly: no fs capability declaration
-  const source = fs.readFileSync(acpClientPath, "utf8");
+  // The stop-review-gate hook calls this on every Stop, so a synchronous spawn
+  // would stall Claude Code whenever the Antigravity backend is slow.
   assert.ok(
-    !source.includes("readTextFile"),
-    "ACP client should not advertise readTextFile capability"
+    !source.includes("spawnSync"),
+    "the Antigravity runtime should not use spawnSync"
   );
-  assert.ok(
-    !source.includes("writeTextFile"),
-    "ACP client should not advertise writeTextFile capability"
-  );
-});
 
-// ---------------------------------------------------------------------------
-// Fix 2: verify connectivity includes mcpServers
-// ---------------------------------------------------------------------------
-
-test("verifyGeminiConnectivity sends mcpServers in session/new request", async () => {
-  const geminiMjsPath = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../plugins/gemini/scripts/lib/gemini.mjs"
-  );
-  const source = fs.readFileSync(geminiMjsPath, "utf8");
-
+  // Readiness is `agy models`, not a leftover ACP handshake.
   assert.ok(
-    source.includes("mcpServers: []"),
-    "verifyGeminiConnectivity should include mcpServers: [] in session/new params"
+    source.includes('spawn(AGY_BIN, ["models"]'),
+    "connectivity should be verified with `agy models`"
   );
-  assert.ok(
-    !source.includes("spawnSync") || !source.match(/verifyGeminiConnectivity[\s\S]*?spawnSync/),
-    "verifyGeminiConnectivity should not use spawnSync"
-  );
+
+  // Check for real ACP usage rather than grepping for "session/new", which also
+  // matches the comments that explain why the handshake was removed.
+  for (const symbol of ["ACP_METHODS", "AntigravityAcpClient", "BROKER_ENDPOINT_ENV"]) {
+    assert.ok(!source.includes(symbol), `${symbol} should be gone from the runtime`);
+  }
 });

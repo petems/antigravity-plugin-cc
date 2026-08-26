@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug in the Gemini plugin for Claude Code
+description: Report a bug in the Antigravity plugin for Claude Code
 labels: ["bug"]
 body:
   - type: markdown
@@ -12,7 +12,7 @@ body:
     attributes:
       label: Description
       description: What happened? What did you expect to happen?
-      placeholder: "When I run /gemini:rescue, it..."
+      placeholder: "When I run /antigravity:rescue, it..."
     validations:
       required: true
 
@@ -22,18 +22,18 @@ body:
       label: Steps to Reproduce
       description: Minimal steps to trigger the bug.
       placeholder: |
-        1. Run `/gemini:setup`
-        2. Run `/gemini:rescue investigate ...`
+        1. Run `/antigravity:setup`
+        2. Run `/antigravity:rescue investigate ...`
         3. See error...
     validations:
       required: true
 
   - type: input
-    id: gemini-version
+    id: agy-version
     attributes:
-      label: Gemini CLI Version
-      description: Output of `gemini --version`
-      placeholder: "0.38.2"
+      label: Antigravity CLI Version
+      description: Output of `agy --version`
+      placeholder: "1.1.21"
     validations:
       required: true
 
@@ -62,13 +62,11 @@ body:
     id: auth-method
     attributes:
       label: Auth Method
-      description: Which auth type is configured in your Gemini settings?
+      description: How is `agy` authenticated?
       options:
-        - Google OAuth
-        - Gemini API key
-        - Google API key
-        - Vertex AI
-        - AI Gateway
+        - Google sign-in (OS keyring)
+        - Gemini API key (GEMINI_API_KEY)
+        - Enterprise / GCP project
         - Not sure
     validations:
       required: false

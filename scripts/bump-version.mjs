@@ -39,7 +39,7 @@ const TARGETS = [
     ]
   },
   {
-    file: "plugins/gemini/.claude-plugin/plugin.json",
+    file: "plugins/antigravity/.claude-plugin/plugin.json",
     values: [
       {
         label: "version",
@@ -62,7 +62,7 @@ const TARGETS = [
         }
       },
       {
-        label: "plugins[gemini].version",
+        label: "plugins[antigravity].version",
         get: (json) => findMarketplacePlugin(json).version,
         set: (json, version) => {
           findMarketplacePlugin(json).version = version;
@@ -132,8 +132,8 @@ function requireObject(value, label) {
 }
 
 function findMarketplacePlugin(json) {
-  const plugin = json.plugins?.find((entry) => entry?.name === "gemini");
-  requireObject(plugin, ".claude-plugin/marketplace.json plugins[gemini]");
+  const plugin = json.plugins?.find((entry) => entry?.name === "antigravity");
+  requireObject(plugin, ".claude-plugin/marketplace.json plugins[antigravity]");
   return plugin;
 }
 

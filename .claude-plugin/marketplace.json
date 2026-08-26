@@ -1,22 +1,22 @@
 {
-  "name": "gemini-plugin-cc",
+  "name": "antigravity-plugin-cc",
   "owner": {
-    "name": "Momin Abrar Ghalib",
-    "url": "https://github.com/m-ghalib"
+    "name": "Peter Souter",
+    "url": "https://github.com/petems"
   },
   "metadata": {
-    "description": "Gemini plugin to use in Claude Code for delegation and code review.",
+    "description": "Antigravity plugin to use in Claude Code for delegation and code review.",
     "version": "1.0.0"
   },
   "plugins": [
     {
-      "name": "gemini",
-      "description": "Use Gemini from Claude Code to review code or delegate tasks.",
+      "name": "antigravity",
+      "description": "Use Antigravity from Claude Code to review code or delegate tasks.",
       "version": "1.0.0",
       "author": {
-        "name": "Momin Abrar Ghalib"
+        "name": "Peter Souter"
       },
-      "source": "./plugins/gemini"
+      "source": "./plugins/antigravity"
     }
   ]
 }

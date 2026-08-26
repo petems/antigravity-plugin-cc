@@ -6,14 +6,14 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { makeTempDir } from "./helpers.mjs";
-import { saveState, resolveStateDir } from "../plugins/gemini/scripts/lib/state.mjs";
+import { saveState, resolveStateDir } from "../plugins/antigravity/scripts/lib/state.mjs";
 
 const HOOK_SCRIPT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../plugins/gemini/scripts/stop-review-gate-hook.mjs"
+  "../plugins/antigravity/scripts/stop-review-gate-hook.mjs"
 );
 
-function runHook(workspace, { gateEnabled = false, geminiAvailable = false } = {}) {
+function runHook(workspace, { gateEnabled = false, agyAvailable = false } = {}) {
   const pluginDataDir = path.join(workspace, ".plugin-data");
   fs.mkdirSync(pluginDataDir, { recursive: true });
 
@@ -28,16 +28,16 @@ function runHook(workspace, { gateEnabled = false, geminiAvailable = false } = {
 
   const binDir = path.join(workspace, "bin");
   fs.mkdirSync(binDir, { recursive: true });
-  if (geminiAvailable) {
+  if (agyAvailable) {
     const script = '#!/bin/sh\necho "1.0.0"';
-    const binPath = path.join(binDir, "gemini");
+    const binPath = path.join(binDir, "agy");
     fs.writeFileSync(binPath, script);
     fs.chmodSync(binPath, 0o755);
   }
 
   const hookInput = JSON.stringify({ cwd: workspace });
 
-  const envPath = geminiAvailable
+  const envPath = agyAvailable
     ? `${binDir}:${process.env.PATH}`
     : "/usr/bin:/bin";
 
@@ -48,7 +48,7 @@ function runHook(workspace, { gateEnabled = false, geminiAvailable = false } = {
       HOME: workspace,
       PATH: envPath,
       NODE_NO_WARNINGS: "1",
-      CLAUDE_PLUGIN_ROOT: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../plugins/gemini"),
+      CLAUDE_PLUGIN_ROOT: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../plugins/antigravity"),
       CLAUDE_PLUGIN_DATA: pluginDataDir
     },
     encoding: "utf8",
@@ -69,9 +69,9 @@ test("review gate disabled: hook passes through silently", () => {
   assert.equal(stdout, "");
 });
 
-test("review gate enabled + gemini unavailable: hook blocks with setup message", () => {
-  const workspace = makeTempDir("gate-no-gemini-");
-  const { stdout, status } = runHook(workspace, { gateEnabled: true, geminiAvailable: false });
+test("review gate enabled + agy unavailable: hook blocks with setup message", () => {
+  const workspace = makeTempDir("gate-no-agy-");
+  const { stdout, status } = runHook(workspace, { gateEnabled: true, agyAvailable: false });
   assert.equal(status, 0);
   const decision = JSON.parse(stdout);
   assert.equal(decision.decision, "block");

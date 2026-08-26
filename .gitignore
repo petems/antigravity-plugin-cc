@@ -29,5 +29,7 @@ npm-debug.log*
 .env.*
 !.env.example
 
-# Gemini local config (may contain auth tokens)
+# Antigravity/Gemini local config (may contain auth tokens).
+# agy stores its settings under ~/.gemini/antigravity-cli/, and both CLIs read a
+# project-level .gemini/ directory, so keep ignoring it.
 .gemini/

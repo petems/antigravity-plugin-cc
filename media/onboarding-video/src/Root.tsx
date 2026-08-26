@@ -5,7 +5,7 @@ import {dimensions, durationInFrames, fps} from './script';
 export const RemotionRoot = () => {
   return (
     <Composition
-      id="GeminiPluginCcOnboarding"
+      id="AntigravityPluginCcOnboarding"
       component={OnboardingVideo}
       durationInFrames={durationInFrames}
       fps={fps}
