@@ -215,7 +215,7 @@ async function buildSetupReport(cwd, actionsTaken = []) {
     npm: npmStatus,
     gemini: geminiStatus,
     auth: authStatus,
-    sessionRuntime: getSessionRuntimeStatus(process.env, workspaceRoot),
+    sessionRuntime: getSessionRuntimeStatus(),
     permissionRisk,
     reviewGateEnabled: Boolean(config.stopReviewGate),
     actionsTaken,

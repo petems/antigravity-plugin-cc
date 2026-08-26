@@ -23,6 +23,20 @@
 import { spawn } from "node:child_process";
 import process from "node:process";
 
+/**
+ * Normalized payload returned by AgyClient#prompt.
+ *
+ * @typedef {object} AgyTurnResult
+ * @property {string | null} status Raw agy status (SUCCESS, ERROR, WAITING, ...)
+ * @property {string} stopReason Mapped stop reason for the renderer
+ * @property {string | null} error Human-readable error, when the status implies one
+ * @property {string} response Authoritative final assistant text
+ * @property {Record<string, number> | null} usage Cumulative token counts
+ * @property {number | null} numTurns
+ * @property {number | null} durationSeconds
+ * @property {string | null} conversationId agy conversation id, for --conversation
+ */
+
 export const AGY_BIN = "agy";
 
 /** Steps that carry no information for the progress stream. */
@@ -160,9 +174,12 @@ export class AgyClient {
       cwd: this.cwd,
       env: this.options.env ?? process.env,
       stdio: ["pipe", "pipe", "pipe"],
-      // Give the child its own process group so cancel can tear down the whole
-      // tree rather than just the wrapper.
-      detached: process.platform !== "win32",
+      // Deliberately NOT detached. The old ACP client needed its own process
+      // group because `gemini` was a Node shebang that re-exec'd a child, so
+      // signalling the wrapper left the real process orphaned. `agy` is a single
+      // native binary, so staying in the caller's process group is both
+      // sufficient and necessary: job cancellation works by
+      // terminateProcessTree(job.pid), which would not reach a detached child.
       windowsHide: true
     });
 
@@ -380,32 +397,18 @@ export class AgyClient {
         /* already closed */
       }
 
-      const killGroup = (signal) => {
+      const killChild = (signal) => {
         if (!this.proc || this.proc.exitCode !== null) return;
-        if (process.platform === "win32") {
-          try {
-            this.proc.kill(signal);
-          } catch {
-            /* best effort */
-          }
-          return;
-        }
         try {
-          process.kill(-this.proc.pid, signal);
-        } catch (error) {
-          if (error?.code !== "ESRCH") {
-            try {
-              this.proc.kill(signal);
-            } catch {
-              /* already gone */
-            }
-          }
+          this.proc.kill(signal);
+        } catch {
+          /* already gone */
         }
       };
 
-      const term = setTimeout(() => killGroup("SIGTERM"), 50);
+      const term = setTimeout(() => killChild("SIGTERM"), 50);
       term.unref?.();
-      const kill = setTimeout(() => killGroup("SIGKILL"), 750);
+      const kill = setTimeout(() => killChild("SIGKILL"), 750);
       kill.unref?.();
     }
 

@@ -13,10 +13,9 @@
     "types": ["node"]
   },
   "include": [
-    "plugins/gemini/scripts/lib/acp-client.mjs",
+    "plugins/gemini/scripts/lib/agy-client.mjs",
     "plugins/gemini/scripts/lib/gemini.mjs",
     "plugins/gemini/scripts/lib/fs.mjs",
-    "plugins/gemini/scripts/lib/process.mjs",
-    "plugins/gemini/scripts/lib/acp-protocol.d.ts"
+    "plugins/gemini/scripts/lib/process.mjs"
   ]
 }

@@ -11,13 +11,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { readJsonFile } from "./fs.mjs";
-import {
-  ACP_METHODS,
-  BROKER_BUSY_RPC_CODE,
-  BROKER_ENDPOINT_ENV,
-  GeminiAcpClient
-} from "./acp-client.mjs";
-import { loadBrokerSession } from "./broker-lifecycle.mjs";
+import { AgyClient, formatPrintTimeout, TOOL_PATH_PARAM_KEYS } from "./agy-client.mjs";
 import { binaryAvailable } from "./process.mjs";
 import { resolveStateDir } from "./state.mjs";
 import { resolveWorkspaceRoot } from "./workspace.mjs";
@@ -36,16 +30,14 @@ function resolveTaskTimeoutMs() {
   return parsed;
 }
 
-const TASK_SESSION_INDEX_FILE = ".gemini-task-sessions.json";
+// agy conversation ids replace ACP session ids; the old index is not portable.
+const TASK_SESSION_INDEX_FILE = ".antigravity-conversations.json";
 
-// Effort → Gemini thinking controls. Gemini 3 uses thinkingLevel (low|medium|high);
-// Gemini 2.5 used thinkingBudget (int). We expose --effort low|medium|high and let
-// Gemini pick the right knob based on the current model.
-const EFFORT_TO_THINKING_LEVEL = new Map([
-  ["low", "low"],
-  ["medium", "medium"],
-  ["high", "high"]
-]);
+// agy exposes reasoning effort directly as `--effort low|medium|high`, so unlike
+// the ACP path this is passed through rather than silently dropped. Note that
+// most agy model slugs also bake an effort tier into the name
+// (e.g. gemini-3.7-flash-medium); an explicit --effort wins.
+const VALID_EFFORTS = new Set(["low", "medium", "high"]);
 
 export function cleanGeminiStderr(stderr) {
   return String(stderr ?? "")
@@ -131,7 +123,7 @@ function collectToolTouchedFiles(state, toolCall) {
   // file-writing kind, try to pull a path out of rawInput/rawOutput.
   const rawInput = toolCall?.rawInput;
   if (rawInput && typeof rawInput === "object") {
-    for (const key of ["absolute_path", "path", "file_path", "filepath"]) {
+    for (const key of TOOL_PATH_PARAM_KEYS) {
       const value = rawInput[key];
       if (typeof value === "string" && value) {
         state.touchedFiles.add(value);
@@ -226,7 +218,7 @@ async function captureTurn(client, sessionId, startRequest, options = {}) {
   const previousHandler = client.notificationHandler;
 
   client.setNotificationHandler((message) => {
-    if (message.method === ACP_METHODS.prompt || message.method === "session/update") {
+    if (message.method === "session/update") {
       if (message.params?.sessionId === state.sessionId) {
         applySessionUpdate(state, message.params);
       } else if (previousHandler) {
@@ -266,86 +258,49 @@ async function captureTurn(client, sessionId, startRequest, options = {}) {
   }
 }
 
-async function withAcpClient(cwd, fn) {
-  let client = null;
+/**
+ * Resolve plugin-level session options into agy argv options.
+ *
+ * agy has no mid-session control channel, so mode/model/effort are fixed at
+ * spawn time. That is stricter than the ACP path (nothing can be renegotiated
+ * mid-run) but it is also unverifiable: agy reports `permission_mode` from its
+ * own settings, and `--mode plan` is honoured by agent convention rather than by
+ * removing the write tools. See getAgyPermissionRisk for the gap this leaves.
+ */
+export function resolveAgySessionOptions(cwd, options = {}) {
+  const readOnly = options.sandbox === "read-only" || options.approvalMode === "plan";
+  const write = options.approvalMode === "yolo" || options.sandbox === "workspace-write";
+
+  const resolved = {
+    sessionKey: options.sessionKey ?? "agy-session",
+    model: options.model ?? null,
+    effort: options.effort && VALID_EFFORTS.has(options.effort) ? options.effort : null,
+    mode: readOnly ? "plan" : write ? "accept-edits" : null,
+    // Never set for read-only runs: an approval bypass is the one thing that
+    // would let a "review" edit the workspace.
+    skipPermissions: write && !readOnly,
+    sandbox: Boolean(options.sandbox === "workspace-write" && options.useSandbox),
+    conversationId: options.resumeSessionId ?? null,
+    jsonSchema: options.jsonSchema ?? null,
+    agent: options.agent ?? null,
+    addDirs: options.addDirs ?? [],
+    printTimeout: formatPrintTimeout(resolveTaskTimeoutMs()),
+    env: options.env ?? null
+  };
+
+  if (readOnly && resolved.skipPermissions) {
+    throw new Error("Refusing to run a read-only turn with permission checks disabled.");
+  }
+
+  return resolved;
+}
+
+async function withAgyClient(cwd, sessionOptions, fn) {
+  const client = await AgyClient.connect(cwd, sessionOptions);
   try {
-    client = await GeminiAcpClient.connect(cwd);
-    const result = await fn(client);
-    await client.close();
-    return result;
-  } catch (error) {
-    const brokerRequested =
-      client?.transport === "broker" || Boolean(process.env[BROKER_ENDPOINT_ENV]);
-    const shouldRetryDirect =
-      (client?.transport === "broker" && error?.rpcCode === BROKER_BUSY_RPC_CODE) ||
-      (brokerRequested && (error?.code === "ENOENT" || error?.code === "ECONNREFUSED"));
-
-    if (client) {
-      await client.close().catch(() => {});
-      client = null;
-    }
-
-    if (!shouldRetryDirect) throw error;
-
-    const directClient = await GeminiAcpClient.connect(cwd, { disableBroker: true });
-    try {
-      return await fn(directClient);
-    } finally {
-      await directClient.close();
-    }
-  }
-}
-
-async function startSession(client, cwd, options = {}) {
-  const params = {
-    cwd,
-    mcpServers: options.mcpServers ?? []
-  };
-  if (options.model) {
-    params.modelId = options.model;
-  }
-  const response = await client.request(ACP_METHODS.newSession, params);
-  await applySessionControls(client, response.sessionId, options);
-  return response;
-}
-
-async function loadSession(client, sessionId, cwd, options = {}) {
-  const params = {
-    sessionId,
-    cwd,
-    mcpServers: options.mcpServers ?? []
-  };
-  if (options.model) {
-    params.modelId = options.model;
-  }
-  const response = await client.request(ACP_METHODS.loadSession, params);
-  await applySessionControls(client, sessionId, options);
-  return response ?? { sessionId };
-}
-
-async function applySessionControls(client, sessionId, options = {}) {
-  if (options.sandbox === "read-only" || options.approvalMode === "plan") {
-    try {
-      await client.request(ACP_METHODS.setSessionMode, { sessionId, modeId: "plan" });
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      throw new Error(
-        `Cannot enforce read-only/plan mode for session ${sessionId}: ${detail}. ` +
-        `Aborting to prevent unintended writes.`
-      );
-    }
-  } else if (options.approvalMode === "yolo" || options.sandbox === "workspace-write") {
-    await client
-      .request(ACP_METHODS.setSessionMode, { sessionId, modeId: "yolo" })
-      .catch((err) => {
-        const detail = err instanceof Error ? err.message : String(err);
-        process.stderr.write(
-          `[gemini] setSessionMode(yolo) failed for session ${sessionId}: ${detail}\n`
-        );
-      });
-  }
-  if (options.effort && EFFORT_TO_THINKING_LEVEL.has(options.effort)) {
-    // Pending upstream ACP support — thinkingLevel control is not yet exposed.
+    return await fn(client);
+  } finally {
+    await client.close().catch(() => {});
   }
 }
 
@@ -607,58 +562,39 @@ export async function verifyGeminiConnectivity(cwd, options = {}) {
   };
 }
 
-export function getSessionRuntimeStatus(env = process.env, cwd = process.cwd()) {
-  const endpoint = env?.[BROKER_ENDPOINT_ENV] ?? loadBrokerSession(cwd)?.endpoint ?? null;
-  if (endpoint) {
-    return {
-      mode: "shared",
-      label: "shared session",
-      detail: "This Claude session is configured to reuse one shared Gemini ACP runtime.",
-      endpoint
-    };
-  }
+export function getSessionRuntimeStatus() {
+  // The ACP path ran a shared broker process so multiple jobs could reuse one
+  // warm `gemini --acp` session, because the initialize + session/new handshake
+  // was expensive. Print mode has no handshake and `--conversation <id>` gives
+  // durable resume without a live process, so every job simply spawns its own
+  // short-lived `agy`.
   return {
     mode: "direct",
-    label: "direct startup",
+    label: "per-job process",
     detail:
-      "No shared Gemini ACP runtime is active yet. The first review or task command will start one on demand.",
+      "Each Antigravity review or task spawns its own `agy` print-mode process. Resume is by conversation id, not by a shared runtime.",
     endpoint: null
   };
 }
 
-// -----------------------------------------------------------------------------
-// Interrupt + resume discovery
-// -----------------------------------------------------------------------------
-
+/**
+ * Print mode has no `session/cancel` RPC. Because `agy` is a single native
+ * binary spawned undetached inside the job process, killing the job's process
+ * tree (which the caller already does via terminateProcessTree) also kills agy.
+ * This reports that contract rather than pretending to cancel over a protocol.
+ */
 export async function interruptAcpTurn(cwd, { sessionId }) {
   if (!sessionId) {
     return { attempted: false, interrupted: false, transport: null, detail: "missing sessionId" };
   }
-  const availability = getGeminiAvailability(cwd);
-  if (!availability.available) {
-    return { attempted: false, interrupted: false, transport: null, detail: availability.detail };
-  }
 
-  let client = null;
-  try {
-    client = await GeminiAcpClient.connect(cwd, { reuseExistingBroker: true });
-    await client.request(ACP_METHODS.cancel, { sessionId });
-    return {
-      attempted: true,
-      interrupted: true,
-      transport: client.transport,
-      detail: `Cancelled ${sessionId}.`
-    };
-  } catch (error) {
-    return {
-      attempted: true,
-      interrupted: false,
-      transport: client?.transport ?? null,
-      detail: error instanceof Error ? error.message : String(error)
-    };
-  } finally {
-    await client?.close().catch(() => {});
-  }
+  return {
+    attempted: false,
+    interrupted: false,
+    transport: "print",
+    detail:
+      "Antigravity print mode has no cancel RPC; the job's process tree is terminated instead."
+  };
 }
 
 function resolveSessionIndexPath(cwd) {
@@ -715,72 +651,85 @@ export async function runAcpTurn(cwd, options = {}) {
   const availability = getGeminiAvailability(cwd);
   if (!availability.available) {
     throw new Error(
-      "Gemini CLI is not installed. Install it with `npm install -g @google/gemini-cli@0.38.2`, then rerun `/gemini:setup`."
+      "Antigravity CLI is not installed. Install it with `curl -fsSL https://antigravity.google/cli/install.sh | bash`, then rerun `/gemini:setup`."
     );
   }
 
-  return withAcpClient(cwd, async (client) => {
-    let sessionId;
+  const prompt = options.prompt?.trim() || options.defaultPrompt || "";
+  if (!prompt) {
+    throw new Error("A prompt is required for this Antigravity run.");
+  }
 
-    if (options.resumeSessionId) {
-      emitProgress(options.onProgress, `Resuming Gemini session ${options.resumeSessionId}.`, "starting");
-      const response = await loadSession(client, options.resumeSessionId, cwd, {
-        model: options.model,
-        sandbox: options.sandbox,
-        approvalMode: options.approvalMode,
-        effort: options.effort
-      });
-      sessionId = response.sessionId ?? options.resumeSessionId;
-    } else {
-      emitProgress(options.onProgress, "Starting Gemini ACP session.", "starting");
-      const response = await startSession(client, cwd, {
-        model: options.model,
-        sandbox: options.sandbox,
-        approvalMode: options.approvalMode,
-        effort: options.effort
-      });
-      sessionId = response.sessionId;
-      if (options.persistThread) {
-        recordPersistentSession(cwd, sessionId, options.threadName ?? null);
-      }
-    }
+  // The session key is a local correlation id, not agy's conversation id: agy
+  // only reveals the real conversation_id in the `init` event, which arrives
+  // after the turn has already started streaming.
+  const sessionKey = options.resumeSessionId ?? `agy-${Date.now().toString(36)}`;
+  const sessionOptions = resolveAgySessionOptions(cwd, { ...options, sessionKey });
 
-    emitProgress(options.onProgress, `Session ready (${sessionId}).`, "starting", { sessionId });
+  if (options.resumeSessionId) {
+    emitProgress(
+      options.onProgress,
+      `Resuming Antigravity conversation ${options.resumeSessionId}.`,
+      "starting"
+    );
+  } else {
+    emitProgress(options.onProgress, "Starting Antigravity run.", "starting");
+  }
 
-    const prompt = options.prompt?.trim() || options.defaultPrompt || "";
-    if (!prompt) {
-      throw new Error("A prompt is required for this Gemini run.");
-    }
+  return withAgyClient(cwd, sessionOptions, async (client) => {
+    /** @type {import("./agy-client.mjs").AgyTurnResult | null} */
+    let turnResult = null;
 
     const turnState = await captureTurn(
       client,
-      sessionId,
-      () =>
-        client.request(ACP_METHODS.prompt, {
-          sessionId,
-          prompt: buildTurnInput(prompt)
-        }),
+      sessionKey,
+      async () => {
+        turnResult = await client.prompt(prompt);
+        return turnResult;
+      },
       { onProgress: options.onProgress }
     );
 
-    if (turnState.lastAgentMessage) {
+    // agy's conversation id is the durable handle for --conversation, and is
+    // only known once `init` has been seen.
+    const conversationId = client.conversationId ?? null;
+    if (conversationId) {
+      emitProgress(options.onProgress, `Conversation ${conversationId}.`, "starting", {
+        sessionId: conversationId
+      });
+      if (options.persistThread) {
+        recordPersistentSession(cwd, conversationId, options.threadName ?? null);
+      }
+    }
+
+    // `result.response` is the authoritative final text; the accumulated deltas
+    // are only a fallback for traces that stream without a final response.
+    const finalMessage = turnResult?.response?.trim()
+      ? turnResult.response
+      : turnState.lastAgentMessage;
+
+    if (finalMessage) {
       emitLogEvent(options.onProgress, {
-        message: `Final output: ${shorten(turnState.lastAgentMessage, 96)}`,
+        message: `Final output: ${shorten(finalMessage, 96)}`,
         phase: "finalizing",
         logTitle: "Assistant message",
-        logBody: turnState.lastAgentMessage
+        logBody: finalMessage
       });
     }
 
+    const error = turnState.error ?? turnResult?.error ?? null;
+
     return {
-      status: buildResultStatus(turnState),
-      threadId: sessionId,
-      sessionId,
+      status: error ? 1 : buildResultStatus({ ...turnState, lastAgentMessage: finalMessage }),
+      threadId: conversationId,
+      sessionId: conversationId,
       turnId: turnState.turnId,
-      finalMessage: turnState.lastAgentMessage,
+      finalMessage,
       reasoningSummary: turnState.thoughts,
-      stopReason: turnState.stopReason,
-      error: turnState.error,
+      stopReason: turnResult?.stopReason ?? turnState.stopReason,
+      agyStatus: turnResult?.status ?? null,
+      usage: turnResult?.usage ?? null,
+      error,
       stderr: cleanGeminiStderr(client.stderr),
       fileChanges: [...turnState.toolCalls.values()],
       touchedFiles: collectTouchedFilePaths(turnState),
@@ -790,8 +739,14 @@ export async function runAcpTurn(cwd, options = {}) {
 }
 
 export async function runAcpReview(cwd, options = {}) {
-  // Gemini has no built-in review RPC; reviews are prompt-based. Run like a task
-  // but in read-only mode so Gemini never edits during review.
+  // Antigravity has no review RPC; reviews are prompt-based. `--mode plan` plus
+  // withholding --dangerously-skip-permissions is the strongest lever available.
+  //
+  // This is NOT a sandbox. Verified against agy 1.1.17: under `--mode plan` the
+  // write tools stay advertised and `write_to_file` still succeeds -- the agent
+  // redirects it to its own artifact directory by convention and asks for
+  // approval. A narrow `permissions.allow` is the only hard gate; /gemini:setup
+  // warns when it is wide. Do not describe reviews as sandboxed.
   return runAcpTurn(cwd, {
     ...options,
     sandbox: "read-only",

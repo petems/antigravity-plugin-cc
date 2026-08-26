@@ -122,7 +122,13 @@ function inferLegacyJobPhase(job, progressPreview = []) {
 
   for (let index = progressPreview.length - 1; index >= 0; index -= 1) {
     const line = progressPreview[index].toLowerCase();
-    if (line.startsWith("starting gemini") || line.startsWith("thread ready") || line.startsWith("turn started")) {
+    if (
+      line.startsWith("starting antigravity") ||
+      line.startsWith("resuming antigravity") ||
+      line.startsWith("conversation ") ||
+      line.startsWith("thread ready") ||
+      line.startsWith("turn started")
+    ) {
       return "starting";
     }
     if (line.startsWith("reviewer started") || line.includes("review mode")) {
@@ -150,7 +156,7 @@ function inferLegacyJobPhase(job, progressPreview = []) {
     if (line.startsWith("turn completed")) {
       return "finalizing";
     }
-    if (line.startsWith("gemini error:") || line.startsWith("failed:")) {
+    if (line.startsWith("antigravity error:") || line.startsWith("failed:")) {
       return "failed";
     }
   }
@@ -234,7 +240,7 @@ export function buildStatusSnapshot(cwd, options = {}) {
   return {
     workspaceRoot,
     config,
-    sessionRuntime: getSessionRuntimeStatus(options.env, workspaceRoot),
+    sessionRuntime: getSessionRuntimeStatus(),
     running,
     latestFinished,
     recent,

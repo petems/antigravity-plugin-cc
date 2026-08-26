@@ -155,50 +155,6 @@ test("stop-gate prompt is detected and marked in task metadata", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Fix 3: ACP client capabilities
-// ---------------------------------------------------------------------------
-
-test("ACP client does not advertise unimplemented fs capabilities", async () => {
-  const acpClientPath = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../plugins/gemini/scripts/lib/acp-client.mjs"
-  );
-  const wrapper = [
-    `const mod = await import(${JSON.stringify("file://" + acpClientPath)});`,
-    `// The module doesn't export DEFAULT_CLIENT_CAPABILITIES directly,`,
-    `// so we check via the AcpClient constructor or the exported class.`,
-    `// For a unit test, we import and inspect.`,
-    `process.stdout.write("ok");`
-  ].join("\n");
-  const tmpDir = makeTempDir("acp-cap-");
-  const wrapperFile = path.join(tmpDir, "check.mjs");
-  fs.writeFileSync(wrapperFile, wrapper);
-
-  const result = spawnSync(process.execPath, [wrapperFile], {
-    cwd: tmpDir,
-    env: {
-      HOME: tmpDir,
-      PATH: process.env.PATH,
-      NODE_NO_WARNINGS: "1"
-    },
-    encoding: "utf8",
-    timeout: 5000
-  });
-  assert.equal(result.status, 0, `module should load without errors: ${result.stderr}`);
-
-  // Verify the source file directly: no fs capability declaration
-  const source = fs.readFileSync(acpClientPath, "utf8");
-  assert.ok(
-    !source.includes("readTextFile"),
-    "ACP client should not advertise readTextFile capability"
-  );
-  assert.ok(
-    !source.includes("writeTextFile"),
-    "ACP client should not advertise writeTextFile capability"
-  );
-});
-
-// ---------------------------------------------------------------------------
 // Fix 2: connectivity verification stays non-blocking
 // ---------------------------------------------------------------------------
 
@@ -221,8 +177,10 @@ test("verifyGeminiConnectivity probes agy without blocking the event loop", asyn
     source.includes('spawn(AGY_BIN, ["models"]'),
     "connectivity should be verified with `agy models`"
   );
-  assert.ok(
-    !source.includes("session/new"),
-    "the ACP session/new handshake should be gone"
-  );
+
+  // Check for real ACP usage rather than grepping for "session/new", which also
+  // matches the comments that explain why the handshake was removed.
+  for (const symbol of ["ACP_METHODS", "GeminiAcpClient", "BROKER_ENDPOINT_ENV"]) {
+    assert.ok(!source.includes(symbol), `${symbol} should be gone from the runtime`);
+  }
 });
