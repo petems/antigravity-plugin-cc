@@ -504,7 +504,11 @@ async function executeReviewRun(request) {
       status: result.status,
       stderr: result.stderr,
       stdout: result.finalMessage,
-      reasoning: result.reasoningSummary
+      reasoning: result.reasoningSummary,
+      // Kept in the payload because a permission denial is otherwise invisible:
+      // agy reports SUCCESS and explains itself only in a plain-text notice.
+      notices: result.notices ?? [],
+      toolErrors: result.toolErrors ?? []
     },
     result: parsed.parsed,
     rawOutput: parsed.rawOutput,
@@ -788,7 +792,7 @@ function enqueueBackgroundTask(cwd, job, request) {
 
 async function handleReviewCommand(argv, config) {
   const { options, positionals } = parseCommandInput(argv, {
-    valueOptions: ["base", "scope", "model", "cwd"],
+    valueOptions: ["base", "scope", "model", "effort", "cwd"],
     booleanOptions: ["json", "background", "wait"],
     aliasMap: { m: "model" }
   });
@@ -817,7 +821,7 @@ async function handleReviewCommand(argv, config) {
         cwd,
         base: options.base,
         scope: options.scope,
-        model: normalizeRequestedModel(options.model),
+        ...resolveModelSelection(options.model, normalizeReasoningEffort(options.effort)),
         focusText,
         reviewName: config.reviewName,
         onProgress: progress
