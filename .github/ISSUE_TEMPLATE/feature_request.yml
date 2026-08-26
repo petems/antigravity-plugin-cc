@@ -22,7 +22,7 @@ body:
       label: Proposed Solution
       description: How would you like this to work? Include example commands or workflows if applicable.
       placeholder: |
-        A new flag `--foo` on `/gemini:rescue` that...
+        A new flag `--foo` on `/antigravity:rescue` that...
     validations:
       required: true
 

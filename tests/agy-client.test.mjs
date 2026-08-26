@@ -10,7 +10,7 @@ import {
   buildAgyArgs,
   formatPrintTimeout,
   mapResultStatus
-} from "../plugins/gemini/scripts/lib/agy-client.mjs";
+} from "../plugins/antigravity/scripts/lib/agy-client.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, "fixtures", "agy");

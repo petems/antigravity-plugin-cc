@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
 import { makeTempDir } from "./helpers.mjs";
-import { saveState, loadState } from "../plugins/gemini/scripts/lib/state.mjs";
-import { buildStatusSnapshot, resolveWaitTargetJob } from "../plugins/gemini/scripts/lib/job-control.mjs";
+import { saveState, loadState } from "../plugins/antigravity/scripts/lib/state.mjs";
+import { buildStatusSnapshot, resolveWaitTargetJob } from "../plugins/antigravity/scripts/lib/job-control.mjs";
 
-process.env.__GEMINI_HOOK_IMPORT_ONLY = "1";
-const { cleanupSessionJobs } = await import("../plugins/gemini/scripts/session-lifecycle-hook.mjs");
+process.env.__ANTIGRAVITY_HOOK_IMPORT_ONLY = "1";
+const { cleanupSessionJobs } = await import("../plugins/antigravity/scripts/session-lifecycle-hook.mjs");
 
 function seedState(workspace, jobs) {
   const pluginDataDir = path.join(workspace, ".plugin-data");
@@ -98,7 +98,7 @@ test("buildStatusSnapshot with all:true returns cross-session jobs", () => {
   try {
     const snapshot = buildStatusSnapshot(workspace, {
       all: true,
-      env: { GEMINI_COMPANION_SESSION_ID: "session-1" }
+      env: { ANTIGRAVITY_COMPANION_SESSION_ID: "session-1" }
     });
     const allIds = [
       ...snapshot.running.map((j) => j.id),
@@ -125,7 +125,7 @@ test("resolveWaitTargetJob with all:true finds jobs from any session", () => {
   try {
     const result = resolveWaitTargetJob(workspace, {
       all: true,
-      env: { GEMINI_COMPANION_SESSION_ID: "session-1" }
+      env: { ANTIGRAVITY_COMPANION_SESSION_ID: "session-1" }
     });
     assert.equal(result.job.id, "job-other-session");
   } finally {
@@ -146,7 +146,7 @@ test("resolveWaitTargetJob without all filters to current session", () => {
   process.env.CLAUDE_PLUGIN_DATA = pluginDataDir;
   try {
     const result = resolveWaitTargetJob(workspace, {
-      env: { GEMINI_COMPANION_SESSION_ID: "session-1" }
+      env: { ANTIGRAVITY_COMPANION_SESSION_ID: "session-1" }
     });
     assert.equal(result.job.id, "job-mine");
   } finally {
@@ -167,7 +167,7 @@ test("resolveWaitTargetJob throws with --all hint when no session jobs active", 
   try {
     assert.throws(
       () => resolveWaitTargetJob(workspace, {
-        env: { GEMINI_COMPANION_SESSION_ID: "session-1" }
+        env: { ANTIGRAVITY_COMPANION_SESSION_ID: "session-1" }
       }),
       /--all/
     );

@@ -12,7 +12,7 @@ body:
     attributes:
       label: Description
       description: What happened? What did you expect to happen?
-      placeholder: "When I run /gemini:rescue, it..."
+      placeholder: "When I run /antigravity:rescue, it..."
     validations:
       required: true
 
@@ -22,8 +22,8 @@ body:
       label: Steps to Reproduce
       description: Minimal steps to trigger the bug.
       placeholder: |
-        1. Run `/gemini:setup`
-        2. Run `/gemini:rescue investigate ...`
+        1. Run `/antigravity:setup`
+        2. Run `/antigravity:rescue investigate ...`
         3. See error...
     validations:
       required: true

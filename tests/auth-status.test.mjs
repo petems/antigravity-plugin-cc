@@ -9,7 +9,7 @@ import { makeTempDir, writeExecutable } from "./helpers.mjs";
 
 const SCRIPT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../plugins/gemini/scripts/lib/gemini.mjs"
+  "../plugins/antigravity/scripts/lib/antigravity.mjs"
 );
 
 /**
@@ -23,7 +23,7 @@ const SCRIPT = path.resolve(
  * without credentials or network access. The fake also logs every subcommand it
  * receives, which lets us assert *which* probe was used.
  */
-function withFakeAgy({ modelsBody = 'echo "gemini-3.6-flash-medium"', installBinary = true, env = {}, fn = "getGeminiAuthStatus", options = "{ env: process.env }" } = {}) {
+function withFakeAgy({ modelsBody = 'echo "gemini-3.6-flash-medium"', installBinary = true, env = {}, fn = "getAntigravityAuthStatus", options = "{ env: process.env }" } = {}) {
   const tmpHome = makeTempDir("auth-test-");
   const binDir = path.join(tmpHome, "bin");
   fs.mkdirSync(binDir);
@@ -135,15 +135,15 @@ test("auth is probed with `agy models`, never with `agy agents`", () => {
   );
 });
 
-test("verifyGeminiConnectivity confirms a live backend round-trip", () => {
-  const { result } = withFakeAgy({ fn: "verifyGeminiConnectivity", options: "{}" });
+test("verifyAntigravityConnectivity confirms a live backend round-trip", () => {
+  const { result } = withFakeAgy({ fn: "verifyAntigravityConnectivity", options: "{}" });
   assert.equal(result.verified, true);
   assert.match(result.detail, /reached the Antigravity backend/);
 });
 
-test("verifyGeminiConnectivity fails closed when sign-in is required", () => {
+test("verifyAntigravityConnectivity fails closed when sign-in is required", () => {
   const { result } = withFakeAgy({
-    fn: "verifyGeminiConnectivity",
+    fn: "verifyAntigravityConnectivity",
     options: "{}",
     modelsBody: 'echo "Please sign in to view available models." >&2; exit 1'
   });
@@ -151,8 +151,8 @@ test("verifyGeminiConnectivity fails closed when sign-in is required", () => {
   assert.match(result.detail, /Not signed in to Antigravity/);
 });
 
-test("verifyGeminiConnectivity fails closed when the binary is missing", () => {
-  const { result } = withFakeAgy({ fn: "verifyGeminiConnectivity", options: "{}", installBinary: false });
+test("verifyAntigravityConnectivity fails closed when the binary is missing", () => {
+  const { result } = withFakeAgy({ fn: "verifyAntigravityConnectivity", options: "{}", installBinary: false });
   assert.equal(result.verified, false);
   assert.match(result.detail, /not available/);
 });
