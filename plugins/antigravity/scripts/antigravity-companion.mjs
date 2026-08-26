@@ -353,12 +353,13 @@ async function handleSetup(argv) {
 function describeRunFailure(result) {
   const denied = (result.toolErrors ?? []).filter((e) => /permission/i.test(e.message));
   if (denied.length > 0) {
-    const tools = [...new Set(denied.map((e) => e.tool))].join(", ");
+    // Quote agy's own message: it names the exact permission and command, which
+    // is what the user needs in order to write an allow-rule.
+    const detail = denied.map((e) => `${e.tool}: ${e.message.replace(/\s+/g, " ").trim()}`).join(" | ");
     return (
-      `Antigravity could not run: ${tools} ${denied.length === 1 ? "was" : "were"} auto-denied ` +
-      "because headless mode cannot show an approval prompt. Add read permissions under " +
-      '`permissions.allow` in ~/.gemini/antigravity-cli/settings.json (e.g. "read_file(.)", ' +
-      '"command(git)") and re-run. See `/antigravity:setup` for details.'
+      `Antigravity could not run -- a tool was auto-denied because headless mode cannot show an ` +
+      `approval prompt. ${detail}. Add a matching rule under \`permissions.allow\` in ` +
+      "~/.gemini/antigravity-cli/settings.json and re-run. See `/antigravity:setup` for details."
     );
   }
   if (result.error) return String(result.error?.message ?? result.error);

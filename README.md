@@ -260,6 +260,38 @@ a live `agy` 1.1.17 and are checked in as fixtures under `tests/fixtures/agy/`,
 which the test suite replays. If runs start returning empty output after an `agy`
 upgrade, re-capture a trace and diff it against those fixtures first.
 
+### Permissions (required for reviews to work)
+
+Headless `agy` cannot show an approval prompt, so it **auto-denies any tool
+without an explicit rule** — including `read_file` and `list_dir`. Out of the
+box a review therefore returns nothing at all, and `agy` reports it as a
+`SUCCESS` with an empty response. The plugin detects this and tells you what to
+add; `/antigravity:setup` reports it too.
+
+A read-only starting point for `~/.gemini/antigravity-cli/settings.json`:
+
+```json
+{
+  "permissions": {
+    "allow": ["read_file(.)", "list_dir(.)", "grep_search(.)", "find_by_name(.)", "command(git)"]
+  }
+}
+```
+
+Two caveats worth knowing:
+
+- `command(git)` is dual-use. Reviews need it to inspect a diff, but the same rule
+  permits `git checkout`. Scope it as narrowly as you can.
+- Reviews can still fail intermittently, when the model reaches for a shell
+  command outside your allowlist. The review prompt steers it towards the read
+  tools and `git`, but this is guidance rather than a guarantee. When it happens,
+  the error names the exact tool and command that was denied so you can decide
+  whether to allow it.
+
+Setting `"toolPermission": "always-proceed"` makes everything work in one step,
+but it also removes the gate that keeps reviews from writing. Prefer explicit
+rules.
+
 ### Authentication
 
 `agy` stores credentials in the OS keyring, so there is no settings file to edit.

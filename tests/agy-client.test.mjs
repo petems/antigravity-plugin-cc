@@ -311,3 +311,13 @@ test("an all-denied run is reported as a failure, not an empty success", async (
   assert.equal(result.toolErrors.length, 1);
   assert.match(result.notices.join(" "), /jetski/);
 });
+
+test("the workspace is always declared with --add-dir", () => {
+  // Without --add-dir, agy ignores the process cwd, edits a copy under
+  // ~/.gemini/antigravity-cli/scratch and still reports SUCCESS -- so a rescue
+  // silently does nothing. Regression guard for that.
+  const args = buildAgyArgs({ addDirs: ["/repo"] });
+  const at = args.indexOf("--add-dir");
+  assert.ok(at !== -1, "--add-dir must be present");
+  assert.equal(args[at + 1], "/repo");
+});

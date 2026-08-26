@@ -33,6 +33,8 @@ Look for violated invariants, missing guards, unhandled failure paths, and assum
 Trace how bad inputs, retries, concurrent actions, or partially completed operations move through the code.
 If the user supplied a focus area, weight it heavily, but still report any other material issue you can defend.
 If you need deeper context on how a file is used elsewhere, map it yourself with `grep_search` and `find_by_name`, then read the call sites with `view_file`, so your findings rest on actual usage rather than a shallow read.
+
+Use only those read tools, plus `git` if you need history or a diff. Any other shell command will be auto-denied, because this run has no way to answer an approval prompt — a denied tool ends the review with no output. Do not attempt to edit any file.
 {{REVIEW_COLLECTION_GUIDANCE}}
 </review_method>
 

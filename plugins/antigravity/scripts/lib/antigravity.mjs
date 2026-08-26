@@ -286,7 +286,11 @@ export function resolveAgySessionOptions(cwd, options = {}) {
     conversationId: options.resumeSessionId ?? null,
     jsonSchema: options.jsonSchema ?? null,
     agent: options.agent ?? null,
-    addDirs: options.addDirs ?? [],
+    // MANDATORY. agy does not adopt the process cwd as its workspace: without an
+    // explicit --add-dir it searches and edits inside its own scratch directory
+    // (~/.gemini/antigravity-cli/scratch), then reports SUCCESS having changed
+    // nothing in the repo. Verified against agy 1.1.21.
+    addDirs: [cwd, ...(options.addDirs ?? [])].filter(Boolean),
     printTimeout: formatPrintTimeout(resolveTaskTimeoutMs()),
     env: options.env ?? null
   };

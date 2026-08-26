@@ -21,6 +21,8 @@ Note any invariants the change relies on, then check whether the change actually
 Where the diff is small or self-contained, be decisive about whether it is safe.
 Where the diff touches shared state, persistence, auth, or failure handling, dig into second-order effects.
 If you need deeper context, explore the repo before drafting findings using `grep_search`, `find_by_name`, `list_dir` and `view_file`.
+
+Use only those read tools, plus `git` if you need history or a diff. Any other shell command will be auto-denied, because this run has no way to answer an approval prompt — a denied tool ends the review with no output. Do not attempt to edit any file.
 {{REVIEW_COLLECTION_GUIDANCE}}
 </review_method>
 
