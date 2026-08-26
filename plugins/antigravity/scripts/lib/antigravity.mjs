@@ -422,7 +422,7 @@ function looksLikeSignInPrompt(text) {
  */
 function describeAuthMethod(env) {
   if (env.GEMINI_API_KEY) {
-    return { authMethod: "gemini-api-key", detail: "Antigravity API key present in the environment" };
+    return { authMethod: "gemini-api-key", detail: "Gemini API key present in the environment" };
   }
   return { authMethod: "keyring", detail: "Signed in via the OS keyring" };
 }

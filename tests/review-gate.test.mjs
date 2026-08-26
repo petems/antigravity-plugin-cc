@@ -69,7 +69,7 @@ test("review gate disabled: hook passes through silently", () => {
   assert.equal(stdout, "");
 });
 
-test("review gate enabled + gemini unavailable: hook blocks with setup message", () => {
+test("review gate enabled + agy unavailable: hook blocks with setup message", () => {
   const workspace = makeTempDir("gate-no-agy-");
   const { stdout, status } = runHook(workspace, { gateEnabled: true, agyAvailable: false });
   assert.equal(status, 0);

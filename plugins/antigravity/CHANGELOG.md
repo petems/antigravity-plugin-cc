@@ -34,8 +34,9 @@
 
 ### Removed
 
-- The onboarding GIF, which still showed the old `/gemini:*` commands. To be
-  regenerated.
+- The onboarding GIF, which still showed the old `/gemini:*` commands. The
+  Remotion source in `media/onboarding-video` is migrated, so regenerate with
+  `npm run render:gif` from that directory and re-add the reference to the README.
 
 
 ## 1.0.0

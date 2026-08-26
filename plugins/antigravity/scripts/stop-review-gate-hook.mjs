@@ -125,7 +125,7 @@ function buildFailureGuidance(classification) {
   switch (classification) {
     case "oauth-expired":
     case "auth-rejected":
-      return "Run `/antigravity:setup` to diagnose and fix auth, or run `gemini auth` in a terminal outside Claude Code.";
+      return "Run `/antigravity:setup` to diagnose auth, or run `agy` in a terminal outside Claude Code to sign in.";
     case "connection-refused":
     case "dns-failure":
       return "Check network connectivity or gateway configuration.";

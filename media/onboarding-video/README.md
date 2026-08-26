@@ -1,10 +1,10 @@
-# gemini-plugin-cc onboarding GIF
+# antigravity-plugin-cc onboarding GIF
 
 This durable Remotion media project renders a terminal-first looping GIF for
-the fastest Gemini plugin onboarding path:
+the fastest Antigravity plugin onboarding path:
 
 ```text
-Claude Code TUI -> /plugin marketplace add -> /plugin install -> /reload-plugins -> /gemini:setup --verify -> /gemini:review --wait -> concise findings/status
+Claude Code TUI -> /plugin marketplace add -> /plugin install -> /reload-plugins -> /antigravity:setup --verify -> /antigravity:review --wait -> concise findings/status
 ```
 
 It does not affect the plugin runtime, command behavior, auth contracts, or
@@ -14,11 +14,11 @@ published marketplace metadata.
 
 The GIF shows one deterministic Claude Code terminal workflow:
 
-1. Add the plugin marketplace: `/plugin marketplace add m-ghalib/gemini-plugin-cc`.
-2. Install the plugin: `/plugin install gemini@gemini-plugin-cc`.
+1. Add the plugin marketplace: `/plugin marketplace add petems/antigravity-plugin-cc`.
+2. Install the plugin: `/plugin install antigravity@antigravity-plugin-cc`.
 3. Reload plugins.
-4. Verify the pinned Gemini CLI and auth path through `/gemini:setup --verify`.
-5. Run a foreground review with `/gemini:review --wait`.
+4. Verify the Antigravity CLI and sign-in through `/antigravity:setup --verify`.
+5. Run a foreground review with `/antigravity:review --wait`.
 6. Show compact review findings and saved-result status.
 
 The composition uses generated terminal UI instead of live screenshots, so no
