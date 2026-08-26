@@ -98,7 +98,7 @@ actually edit files; use `--plan` for a planning run.
 
 ### `/antigravity:review`
 
-Reads your working-tree diff or branch diff and asks Antigravity to review it. Returns structured findings covering correctness, regression risk, and code quality. **Review-only -- never modifies code.**
+Reads your working-tree diff or branch diff and asks Antigravity to review it. Returns structured findings covering correctness, regression risk, and code quality. **Review-only by default:** the write tools are denied unless your `permissions.allow` grants them — see [Permissions](#permissions-required-for-reviews-to-work).
 
 **Flags:** `--base <ref>` (explicit base branch), `--scope auto|working-tree|branch`, `--wait` (foreground), `--background` (detach).
 
