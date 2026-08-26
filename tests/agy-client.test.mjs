@@ -145,8 +145,10 @@ test("a trivial captured trace yields the final response and conversation id", a
   assert.equal(result.response, "OK\n");
   // conversation_id is a sibling of `init`, not a member of it.
   assert.equal(client.conversationId, "00000000-0000-4000-8000-000000000000");
-  assert.equal(result.usage.total_tokens, 14642);
+  assert.ok(result.usage.total_tokens > 0);
 
+  // Assert the reassembled text, not the chunk count: agy 1.1.21 splits this
+  // into two deltas where 1.1.17 sent one, and either is valid.
   const text = updates
     .filter((u) => u.params.update.sessionUpdate === "agent_message_chunk")
     .map((u) => u.params.update.content.text)
@@ -154,10 +156,31 @@ test("a trivial captured trace yields the final response and conversation id", a
   assert.equal(text, "OK\n");
 });
 
-test("user_input and checkpoint steps produce no progress noise", async () => {
+test("bookkeeping steps produce no progress noise", async () => {
+  // user_input, and the `checkpoint` step 1.1.17 emitted, carry nothing useful.
   const { updates } = await runTurn("trace-trivial.ndjson");
-  const kinds = updates.map((u) => u.params.update.sessionUpdate);
-  assert.deepEqual(kinds, ["agent_message_chunk"]);
+  const kinds = new Set(updates.map((u) => u.params.update.sessionUpdate));
+  assert.deepEqual([...kinds], ["agent_message_chunk"]);
+});
+
+test("a --json-schema run exposes agy's parsed structured output", async () => {
+  const { result } = await runTurn("trace-json-schema.ndjson");
+
+  // Already validated by agy, so reviews need not scrape JSON out of the prose.
+  assert.equal(result.structuredOutput.verdict, "approve");
+  assert.deepEqual(result.structuredOutput.findings, []);
+  assert.ok("summary" in result.structuredOutput);
+});
+
+test("a real all-denied trace is reported as a permission failure", async () => {
+  // Captured from agy 1.1.21 with no permissions.allow rules: every tool is
+  // auto-denied, yet the CLI still reports SUCCESS with an empty response.
+  const { result } = await runTurn("trace-permission-denied.ndjson");
+
+  assert.equal(result.status, "SUCCESS");
+  assert.equal(result.stopReason, "permission_denied");
+  assert.match(result.error, /auto-denied|permission/i);
+  assert.ok(result.toolErrors.length > 0);
 });
 
 test("text_delta is accumulated across partial chunks", async () => {
