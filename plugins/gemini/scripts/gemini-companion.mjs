@@ -11,6 +11,7 @@ import {
   buildPersistentTaskThreadName,
   DEFAULT_CONTINUE_PROMPT,
   findLatestTaskSession,
+  getAgyPermissionRisk,
   getGeminiAuthStatus,
   getGeminiAvailability,
   getSessionRuntimeStatus,
@@ -181,16 +182,28 @@ async function buildSetupReport(cwd, actionsTaken = []) {
   const geminiStatus = getGeminiAvailability(cwd);
   const authStatus = await getGeminiAuthStatus(cwd);
   const config = getConfig(workspaceRoot);
+  const permissionRisk = getAgyPermissionRisk();
 
   const nextSteps = [];
   if (!geminiStatus.available) {
-    nextSteps.push("Install Gemini CLI with `npm install -g @google/gemini-cli@0.38.2`.");
+    nextSteps.push(
+      "Install Antigravity CLI with `curl -fsSL https://antigravity.google/cli/install.sh | bash` (installs `agy` to ~/.local/bin), then make sure that directory is on your PATH."
+    );
   }
   if (geminiStatus.available && !authStatus.loggedIn) {
-    nextSteps.push("Configure Gemini auth: edit `<repo>/.gemini/settings.json` (project-scoped) or `~/.gemini/settings.json` (user-level), or run `gemini auth` in a terminal outside Claude Code.");
-    if (authStatus.authMethod === "vertex-ai") {
-      nextSteps.push("For Vertex AI, set `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_LOCATION` in your shell.");
-    }
+    nextSteps.push(
+      "Sign in to Antigravity: run `agy` in a terminal outside Claude Code and complete the Google sign-in. Credentials live in the OS keyring, so there is no settings file to edit."
+    );
+    nextSteps.push(
+      "To use an API key instead, set `GEMINI_API_KEY` and set `modelProvider` to `gemini` in `~/.gemini/antigravity-cli/settings.json`."
+    );
+  }
+  if (permissionRisk.writeCapable.length > 0) {
+    nextSteps.push(
+      `Warning: ${permissionRisk.settingsFile} allowlists write-capable tools (${permissionRisk.writeCapable.join(", ")}). ` +
+        "Review commands run with `--mode plan`, but an allowlisted write bypasses the approval prompt, so reviews may edit files. " +
+        "Narrow `permissions.allow` if you want reviews to be strictly read-only."
+    );
   }
   if (!config.stopReviewGate) {
     nextSteps.push("Optional: run `/gemini:setup --enable-review-gate` to block stops until Gemini reviews the work.");
@@ -203,6 +216,7 @@ async function buildSetupReport(cwd, actionsTaken = []) {
     gemini: geminiStatus,
     auth: authStatus,
     sessionRuntime: getSessionRuntimeStatus(process.env, workspaceRoot),
+    permissionRisk,
     reviewGateEnabled: Boolean(config.stopReviewGate),
     actionsTaken,
     nextSteps
@@ -269,7 +283,7 @@ function ensureGeminiAvailable(cwd) {
   const availability = getGeminiAvailability(cwd);
   if (!availability.available) {
     throw new Error(
-      "Gemini CLI is not installed. Install it with `npm install -g @google/gemini-cli@0.38.2`, then rerun `/gemini:setup`."
+      "Antigravity CLI is not installed. Install it with `curl -fsSL https://antigravity.google/cli/install.sh | bash`, then rerun `/gemini:setup`."
     );
   }
 }

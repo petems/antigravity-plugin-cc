@@ -199,22 +199,30 @@ test("ACP client does not advertise unimplemented fs capabilities", async () => 
 });
 
 // ---------------------------------------------------------------------------
-// Fix 2: verify connectivity includes mcpServers
+// Fix 2: connectivity verification stays non-blocking
 // ---------------------------------------------------------------------------
 
-test("verifyGeminiConnectivity sends mcpServers in session/new request", async () => {
-  const geminiMjsPath = path.resolve(
+test("verifyGeminiConnectivity probes agy without blocking the event loop", async () => {
+  const runtimePath = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     "../plugins/gemini/scripts/lib/gemini.mjs"
   );
-  const source = fs.readFileSync(geminiMjsPath, "utf8");
+  const source = fs.readFileSync(runtimePath, "utf8");
 
+  // The stop-review-gate hook calls this on every Stop, so a synchronous spawn
+  // would stall Claude Code whenever the Antigravity backend is slow.
   assert.ok(
-    source.includes("mcpServers: []"),
-    "verifyGeminiConnectivity should include mcpServers: [] in session/new params"
+    !source.includes("spawnSync"),
+    "the Antigravity runtime should not use spawnSync"
+  );
+
+  // Readiness is `agy models`, not a leftover ACP handshake.
+  assert.ok(
+    source.includes('spawn(AGY_BIN, ["models"]'),
+    "connectivity should be verified with `agy models`"
   );
   assert.ok(
-    !source.includes("spawnSync") || !source.match(/verifyGeminiConnectivity[\s\S]*?spawnSync/),
-    "verifyGeminiConnectivity should not use spawnSync"
+    !source.includes("session/new"),
+    "the ACP session/new handshake should be gone"
   );
 });

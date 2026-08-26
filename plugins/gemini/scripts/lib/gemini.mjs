@@ -5,6 +5,7 @@
  *
  * @typedef {((update: string | { message: string, phase?: string | null, sessionId?: string | null, turnId?: string | null, stderrMessage?: string | null, logTitle?: string | null, logBody?: string | null }) => void)} ProgressReporter
  */
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -35,7 +36,6 @@ function resolveTaskTimeoutMs() {
   return parsed;
 }
 
-const GEMINI_SETTINGS_FILE = path.join(os.homedir(), ".gemini", "settings.json");
 const TASK_SESSION_INDEX_FILE = ".gemini-task-sessions.json";
 
 // Effort → Gemini thinking controls. Gemini 3 uses thinkingLevel (low|medium|high);
@@ -365,94 +365,108 @@ function collectTouchedFilePaths(state) {
 }
 
 // -----------------------------------------------------------------------------
-// Public availability / auth / session-runtime probes.
+// Public availability / auth / connectivity probes (Antigravity CLI).
+//
+// `agy` keeps credentials in the OS keyring, so there is no settings file to
+// introspect the way `gemini` exposed `security.auth.selectedType`. Two
+// credit-free probes cover readiness:
+//
+//   agy --version   -> binary is present
+//   agy models      -> exit 0 = signed in; exit 1 = "Please sign in ..."
+//
+// `agy models` is a live metadata round-trip against the backend, so it doubles
+// as the connectivity check. `agy agents` exits 0 even when unauthenticated --
+// it proves the binary runs, not that anyone is signed in. Do not use it here.
 // -----------------------------------------------------------------------------
 
+export const AGY_BIN = "agy";
+
+const AGY_SIGN_IN_HINT =
+  "Run `agy` in a terminal outside Claude Code, complete the Google sign-in, then re-run setup.";
+
+const DEFAULT_PROBE_TIMEOUT_MS = 15000;
+
 export function getGeminiAvailability(cwd) {
-  const versionStatus = binaryAvailable("gemini", ["--version"], { cwd });
-  if (!versionStatus.available) {
-    return versionStatus;
-  }
+  return binaryAvailable(AGY_BIN, ["--version"], { cwd });
+}
 
-  const acpStatus = binaryAvailable("gemini", ["--acp", "--help"], { cwd });
-  if (!acpStatus.available) {
-    return {
-      available: false,
-      detail: "gemini --version works but --acp mode is not supported by this build"
+/**
+ * Run `agy models` without blocking the event loop. The stop-review-gate hook
+ * calls this on every Stop, so a synchronous spawn would stall Claude Code
+ * whenever the Antigravity backend is slow.
+ *
+ * @returns {Promise<{ status: number | null, stdout: string, stderr: string, error: Error | null, timedOut: boolean }>}
+ */
+function probeAgyModels(cwd, options = {}) {
+  const timeoutMs = options.timeout ?? DEFAULT_PROBE_TIMEOUT_MS;
+
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(AGY_BIN, ["models"], {
+        cwd,
+        env: options.env ? { ...process.env, ...options.env } : process.env,
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true
+      });
+    } catch (error) {
+      resolve({ status: null, stdout: "", stderr: "", error, timedOut: false });
+      return;
+    }
+
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
     };
-  }
 
-  return {
-    available: true,
-    detail: versionStatus.detail
-  };
-}
-
-function readSettingsFile(filePath) {
-  if (!filePath || !fs.existsSync(filePath)) return null;
-  try {
-    return JSON.parse(fs.readFileSync(filePath, "utf8"));
-  } catch {
-    return null;
-  }
-}
-
-export function readGeminiSettings(cwd) {
-  const workspaceRoot = resolveWorkspaceRoot(cwd ?? process.cwd());
-  const projectPath = path.join(workspaceRoot, ".gemini", "settings.json");
-  const projectSettings = readSettingsFile(projectPath);
-  const userSettings = readSettingsFile(GEMINI_SETTINGS_FILE);
-
-  if (!projectSettings && !userSettings) return { resolved: null, source: null };
-  if (projectSettings && !userSettings) return { resolved: projectSettings, source: projectPath };
-  if (!projectSettings && userSettings) return { resolved: userSettings, source: GEMINI_SETTINGS_FILE };
-
-  // Project overrides user per-key within security.auth
-  const mergedAuth = {
-    ...(userSettings?.security?.auth ?? {}),
-    ...(projectSettings?.security?.auth ?? {})
-  };
-  const merged = {
-    ...userSettings,
-    ...projectSettings,
-    security: {
-      ...(userSettings?.security ?? {}),
-      ...(projectSettings?.security ?? {}),
-      auth: mergedAuth
-    }
-  };
-  return { resolved: merged, source: projectPath };
-}
-
-function describeAuthType(selectedType, env) {
-  switch (selectedType) {
-    case "vertex-ai": {
-      const project = env.GOOGLE_CLOUD_PROJECT || env.GCLOUD_PROJECT;
-      const location = env.GOOGLE_CLOUD_LOCATION;
-      if (project && location) {
-        return `Vertex AI (project=${project}, location=${location})`;
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        /* already gone */
       }
-      if (project) {
-        return `Vertex AI (project=${project}; set GOOGLE_CLOUD_LOCATION)`;
-      }
-      return "Vertex AI (set GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION)";
-    }
-    case "gemini-api-key":
-      return env.GEMINI_API_KEY
-        ? "Gemini API key configured"
-        : "Gemini API key selected, but GEMINI_API_KEY is unset";
-    case "google-api-key":
-      return env.GOOGLE_API_KEY
-        ? "Google API key configured"
-        : "Google API key selected, but GOOGLE_API_KEY is unset";
-    case "oauth-personal":
-    case "oauth":
-      return "Google OAuth (personal)";
-    case "gateway":
-      return "AI API Gateway";
-    default:
-      return selectedType ? `Configured auth type: ${selectedType}` : "No auth configured";
+      finish({ status: null, stdout, stderr, error: null, timedOut: true });
+    }, timeoutMs);
+    timer.unref?.();
+
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr?.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", (error) => finish({ status: null, stdout, stderr, error, timedOut: false }));
+    child.on("close", (status) => finish({ status, stdout, stderr, error: null, timedOut: false }));
+  });
+}
+
+function probeMessage(probe) {
+  return probe.stderr.trim() || probe.stdout.trim() || `exit ${probe.status}`;
+}
+
+function looksLikeSignInPrompt(text) {
+  return /sign ?in|sign-in|not authenticated|unauthenticated|log ?in/i.test(text);
+}
+
+/**
+ * Describe how the user is authenticated. The keyring is the source of truth and
+ * is not readable from here, so an API key in the environment is reported as a
+ * hint only -- `agy` prefers it when `modelProvider` is set to `gemini` in
+ * ~/.gemini/antigravity-cli/settings.json.
+ */
+function describeAuthMethod(env) {
+  if (env.GEMINI_API_KEY) {
+    return { authMethod: "gemini-api-key", detail: "Gemini API key present in the environment" };
   }
+  return { authMethod: "keyring", detail: "Signed in via the OS keyring" };
 }
 
 export async function getGeminiAuthStatus(cwd, options = {}) {
@@ -470,140 +484,127 @@ export async function getGeminiAuthStatus(cwd, options = {}) {
   }
 
   const env = options.env ?? process.env;
-  const { resolved: settings } = readGeminiSettings(cwd);
-  const selectedType = settings?.security?.auth?.selectedType ?? null;
-  if (!selectedType) {
-    const workspaceRoot = resolveWorkspaceRoot(cwd ?? process.cwd());
-    const projectPath = path.join(workspaceRoot, ".gemini", "settings.json");
+  const probe = await probeAgyModels(cwd, options);
+
+  if (probe.error) {
     return {
       available: true,
       loggedIn: false,
-      detail: `No auth type selected. Checked ${projectPath} and ${GEMINI_SETTINGS_FILE}. Run \`gemini auth\` in a terminal outside Claude Code, or edit the settings file directly.`,
-      source: "settings",
+      detail: `Could not run \`agy models\`: ${probe.error.message}`,
+      source: "agy-models",
       authMethod: null,
       verified: false,
       provider: null
     };
   }
 
-  let loggedIn = false;
-  switch (selectedType) {
-    case "vertex-ai":
-      loggedIn = Boolean(
-        (env.GOOGLE_CLOUD_PROJECT || env.GCLOUD_PROJECT) && env.GOOGLE_CLOUD_LOCATION
-      );
-      break;
-    case "gemini-api-key":
-      loggedIn = Boolean(env.GEMINI_API_KEY);
-      break;
-    case "google-api-key":
-      loggedIn = Boolean(env.GOOGLE_API_KEY);
-      break;
-    case "oauth-personal":
-    case "oauth": {
-      const credsFile = path.join(os.homedir(), ".gemini", "gemini-credentials.json");
-      loggedIn = fs.existsSync(credsFile);
-      break;
-    }
-    case "gateway": {
-      const gatewayConfig = settings?.security?.auth?.gateway;
-      loggedIn = Boolean(gatewayConfig && typeof gatewayConfig === "object" && Object.keys(gatewayConfig).length > 0);
-      break;
-    }
-    default:
-      loggedIn = false;
+  if (probe.timedOut) {
+    return {
+      available: true,
+      loggedIn: false,
+      detail: "`agy models` timed out. The Antigravity backend may be unreachable.",
+      source: "agy-models",
+      authMethod: null,
+      verified: false,
+      provider: null
+    };
   }
 
+  if (probe.status === 0) {
+    const { authMethod, detail } = describeAuthMethod(env);
+    return {
+      available: true,
+      loggedIn: true,
+      detail,
+      source: "agy-models",
+      authMethod,
+      verified: null,
+      provider: "antigravity"
+    };
+  }
+
+  const message = probeMessage(probe);
   return {
     available: true,
-    loggedIn,
-    detail: describeAuthType(selectedType, env),
-    source: "settings",
-    authMethod: selectedType,
-    verified: null,
-    provider: selectedType
+    loggedIn: false,
+    detail: looksLikeSignInPrompt(message)
+      ? `Not signed in to Antigravity. ${AGY_SIGN_IN_HINT}`
+      : `\`agy models\` failed: ${message}`,
+    source: "agy-models",
+    authMethod: null,
+    verified: false,
+    provider: "antigravity"
+  };
+}
+
+/**
+ * `agy` reads tool permissions from ~/.gemini/antigravity-cli/settings.json. A
+ * broad `permissions.allow` entry lets a review run write files even under
+ * `--mode plan`, and the plugin cannot detect that from the transcript -- so
+ * surface it at setup time instead of letting a "read-only" review edit code.
+ */
+export const AGY_SETTINGS_FILE = path.join(
+  os.homedir(),
+  ".gemini",
+  "antigravity-cli",
+  "settings.json"
+);
+
+const WRITE_CAPABLE_PERMISSION = /^\s*(write_file|replace|edit_file|create_file|run_terminal|command)\s*\(/i;
+
+export function getAgyPermissionRisk(options = {}) {
+  const settingsFile = options.settingsFile ?? AGY_SETTINGS_FILE;
+
+  if (!fs.existsSync(settingsFile)) {
+    return { settingsFile, exists: false, allowed: [], writeCapable: [] };
+  }
+
+  let settings;
+  try {
+    settings = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+  } catch {
+    return { settingsFile, exists: true, unreadable: true, allowed: [], writeCapable: [] };
+  }
+
+  const allowRaw = settings?.permissions?.allow;
+  const allowed = Array.isArray(allowRaw) ? allowRaw.filter((entry) => typeof entry === "string") : [];
+
+  return {
+    settingsFile,
+    exists: true,
+    allowed,
+    writeCapable: allowed.filter((entry) => WRITE_CAPABLE_PERMISSION.test(entry))
   };
 }
 
 export async function verifyGeminiConnectivity(cwd, options = {}) {
-  const authStatus = await getGeminiAuthStatus(cwd, options);
-  if (!authStatus.loggedIn) {
-    return { verified: false, detail: `Auth check failed: ${authStatus.detail}` };
+  const availability = getGeminiAvailability(cwd);
+  if (!availability.available) {
+    return { verified: false, detail: `Antigravity CLI is not available: ${availability.detail}` };
   }
 
-  const { spawn: spawnChild } = await import("node:child_process");
-  const { createInterface } = await import("node:readline");
-  const timeout = options.timeout ?? 15000;
+  const probe = await probeAgyModels(cwd, options);
 
-  const requests = [
-    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } }),
-    JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd, mcpServers: [] } })
-  ].join("\n") + "\n";
+  if (probe.error) {
+    return { verified: false, detail: `Could not run \`agy models\`: ${probe.error.message}` };
+  }
+  if (probe.timedOut) {
+    return { verified: false, detail: "`agy models` timed out before the backend responded." };
+  }
+  if (probe.status !== 0) {
+    const message = probeMessage(probe);
+    return {
+      verified: false,
+      detail: looksLikeSignInPrompt(message)
+        ? `Not signed in to Antigravity. ${AGY_SIGN_IN_HINT}`
+        : `\`agy models\` failed: ${message}`
+    };
+  }
 
-  return new Promise((resolve) => {
-    const child = spawnChild("gemini", ["--acp"], {
-      cwd,
-      env: { ...process.env, ...(options.env ?? {}) },
-      stdio: ["pipe", "pipe", "pipe"]
-    });
-
-    let settled = false;
-    let initOk = false;
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        child.kill();
-        resolve({ verified: false, detail: "ACP verification timed out" });
-      }
-    }, timeout);
-
-    function finish(result) {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      child.kill();
-      resolve(result);
-    }
-
-    const rl = createInterface({ input: child.stdout });
-    rl.on("line", (line) => {
-      try {
-        const msg = JSON.parse(line);
-        if (msg.id === 1 && msg.result) initOk = true;
-        if (msg.id === 1 && msg.error) {
-          finish({ verified: false, detail: msg.error.message ?? "ACP initialization rejected" });
-          return;
-        }
-        if (msg.id === 2 && msg.result?.sessionId) {
-          finish({ verified: true, detail: "ACP session created successfully" });
-          return;
-        }
-        if (msg.id === 2 && msg.error) {
-          finish({ verified: false, detail: msg.error.message ?? "Session creation failed (auth may be invalid)" });
-          return;
-        }
-      } catch {
-        // non-JSON line, skip
-      }
-    });
-
-    child.on("error", (err) => {
-      finish({ verified: false, detail: err.message ?? "gemini --acp failed to start" });
-    });
-
-    child.on("close", () => {
-      if (!settled) {
-        finish(
-          initOk
-            ? { verified: false, detail: "ACP initialized but session creation got no response" }
-            : { verified: false, detail: "No valid ACP response received" }
-        );
-      }
-    });
-
-    child.stdin.write(requests);
-    child.stdin.end();
-  });
+  return {
+    verified: true,
+    detail: "`agy models` reached the Antigravity backend and returned a model list."
+  };
 }
 
 export function getSessionRuntimeStatus(env = process.env, cwd = process.cwd()) {
