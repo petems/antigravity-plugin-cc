@@ -35,6 +35,9 @@ import process from "node:process";
  * @property {number | null} numTurns
  * @property {number | null} durationSeconds
  * @property {string | null} conversationId agy conversation id, for --conversation
+ * @property {Record<string, unknown> | null} structuredOutput Parsed --json-schema result
+ * @property {string[]} notices Non-NDJSON lines agy printed to stdout
+ * @property {{tool: string, type: string | null, message: string}[]} toolErrors
  */
 
 export const AGY_BIN = "agy";
@@ -94,13 +97,10 @@ export function mapResultStatus(status) {
  * two are always emitted together.
  */
 export function buildAgyArgs(options = {}) {
-  const args = [
-    "--print",
-    "--input-format",
-    "stream-json",
-    "--output-format",
-    "stream-json"
-  ];
+  // Deliberately no `--print`. It takes an OPTIONAL value, so `--print
+  // --input-format` makes agy treat "--input-format" as the prompt and exit 2.
+  // `--input-format stream-json` already implies non-interactive print mode.
+  const args = ["--input-format", "stream-json", "--output-format", "stream-json"];
 
   if (options.model) args.push("--model", options.model);
   if (options.effort) args.push("--effort", options.effort);
@@ -147,6 +147,10 @@ export class AgyClient {
     this.lineBuffer = "";
     this.notificationHandler = null;
     this.toolStepsSeen = new Set();
+    /** Non-NDJSON lines agy printed to stdout (permission notices, warnings). */
+    this.notices = [];
+    /** Tool calls agy reported as errored, usually permission denials. */
+    this.toolErrors = [];
     /** @type {null | ((value: any) => void)} */
     this.resolveTurn = null;
     /** @type {null | ((reason: any) => void)} */
@@ -224,8 +228,13 @@ export class AgyClient {
     try {
       message = JSON.parse(line);
     } catch {
-      // agy prints occasional human-readable notices to stdout; ignore anything
-      // that is not NDJSON rather than failing the turn.
+      // agy interleaves human-readable notices with NDJSON on stdout, and they
+      // carry the only explanation for some failures -- notably the "jetski: no
+      // output produced ... auto-denied" line when a tool hits the permission
+      // gate. Keep them instead of dropping them, or a denied run looks like a
+      // silent empty success.
+      const notice = line.trim();
+      if (notice) this.notices.push(notice);
       return;
     }
 
@@ -289,6 +298,13 @@ export class AgyClient {
 
     if (type === "tool") {
       const info = step.tool_info ?? {};
+      if (info.error) {
+        this.toolErrors.push({
+          tool: step.tool_name ?? info.name ?? "tool",
+          type: info.error.type ?? null,
+          message: info.error.message ?? String(info.error)
+        });
+      }
       const toolCallId = `step-${step.step_index}`;
       const toolCall = {
         toolCallId,
@@ -317,15 +333,38 @@ export class AgyClient {
     this.lastResult = result;
     const mapped = mapResultStatus(result.status);
 
+    const response = typeof result.response === "string" ? result.response : "";
+
+    // agy reports SUCCESS even when every tool was auto-denied and it produced
+    // nothing at all. Treat an empty response as a failure and attach the
+    // notice/denial text, which is the only actionable explanation available.
+    // agy sets result.error on hard failures (e.g. "authentication failed or
+    // timed out"), which is more specific than anything mapped from the status.
+    let error = typeof result.error === "string" && result.error ? result.error : mapped.error;
+    let stopReason = mapped.stopReason;
+    if (!error && !response.trim() && !result.structured_output) {
+      const denied = this.toolErrors.filter((e) => /permission/i.test(e.message));
+      const detail = this.notices.join(" ") || denied.map((e) => e.message).join("; ");
+      error = detail
+        ? `agy produced no output. ${detail}`
+        : "agy produced no output and gave no reason.";
+      stopReason = denied.length > 0 ? "permission_denied" : "empty";
+    }
+
     const payload = {
       status: result.status ?? null,
-      stopReason: mapped.stopReason,
-      error: mapped.error,
-      response: typeof result.response === "string" ? result.response : "",
+      stopReason,
+      error,
+      response,
+      // Present when --json-schema is used; already validated and parsed by agy,
+      // so callers should prefer this over scraping JSON out of the prose.
+      structuredOutput: result.structured_output ?? null,
       usage: result.usage ?? null,
       numTurns: result.num_turns ?? null,
       durationSeconds: result.duration_seconds ?? null,
-      conversationId: this.conversationId
+      conversationId: this.conversationId,
+      notices: [...this.notices],
+      toolErrors: [...this.toolErrors]
     };
 
     const resolve = this.resolveTurn;

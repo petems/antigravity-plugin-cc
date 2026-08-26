@@ -61,12 +61,20 @@ async function runTurn(fixtureName, options = {}) {
 test("print mode always pairs stream-json input with stream-json output", () => {
   const args = buildAgyArgs({});
   assert.deepEqual(args, [
-    "--print",
     "--input-format",
     "stream-json",
     "--output-format",
     "stream-json"
   ]);
+});
+
+test("`--print` is never passed, because it would swallow the next flag", () => {
+  // `--print` takes an optional value, so `--print --input-format` makes agy
+  // treat "--input-format" as the prompt and exit 2. Regression guard: this was
+  // only caught by running the real CLI, since the test double ignores argv.
+  for (const opts of [{}, { mode: "plan" }, { model: "gemini-3.7-flash-low", effort: "low" }]) {
+    assert.ok(!buildAgyArgs(opts).includes("--print"));
+  }
 });
 
 test("session controls map onto agy flags", () => {
@@ -231,4 +239,52 @@ test("concurrent turns on one client are refused", async () => {
   await assert.rejects(() => client.prompt("two"), /already in flight/);
   await first;
   await client.close();
+});
+
+test("a hard agy failure surfaces result.error verbatim", async () => {
+  // Observed shape when the CLI is not signed in.
+  const dir = makeTempDir("agy-autherr-");
+  const bin = path.join(dir, "agy");
+  writeExecutable(
+    bin,
+    [
+      "#!/bin/sh",
+      "head -n 1 > /dev/null",
+      'echo "{\\"event\\":\\"result\\",\\"result\\":{\\"conversation_id\\":\\"\\",\\"status\\":\\"ERROR\\",\\"response\\":\\"\\",\\"error\\":\\"authentication failed or timed out\\"}}"'
+    ].join("\n")
+  );
+
+  const client = await AgyClient.connect(process.cwd(), { bin });
+  const result = await client.prompt("probe");
+  await client.close();
+
+  assert.equal(result.status, "ERROR");
+  assert.equal(result.error, "authentication failed or timed out");
+});
+
+test("an all-denied run is reported as a failure, not an empty success", async () => {
+  // agy reports SUCCESS with an empty response when every tool was auto-denied,
+  // and explains itself only in a non-NDJSON line on stdout.
+  const dir = makeTempDir("agy-denied-");
+  const bin = path.join(dir, "agy");
+  writeExecutable(
+    bin,
+    [
+      "#!/bin/sh",
+      "head -n 1 > /dev/null",
+      'echo "{\\"event\\":\\"step_update\\",\\"step_update\\":{\\"step_index\\":1,\\"state\\":\\"ERROR\\",\\"step_type\\":\\"tool\\",\\"tool_name\\":\\"list_dir\\",\\"tool_info\\":{\\"name\\":\\"list_dir\\",\\"error\\":{\\"type\\":\\"TOOL_ERROR\\",\\"message\\":\\"permission check failed for read_file\\"}}}}"',
+      'echo "jetski: no output produced - a tool required the read_file permission that headless mode cannot prompt for, so it was auto-denied."',
+      'echo "{\\"event\\":\\"result\\",\\"result\\":{\\"status\\":\\"SUCCESS\\",\\"response\\":\\"\\"}}"'
+    ].join("\n")
+  );
+
+  const client = await AgyClient.connect(process.cwd(), { bin });
+  const result = await client.prompt("probe");
+  await client.close();
+
+  assert.equal(result.status, "SUCCESS");
+  assert.equal(result.stopReason, "permission_denied");
+  assert.match(result.error, /auto-denied/);
+  assert.equal(result.toolErrors.length, 1);
+  assert.match(result.notices.join(" "), /jetski/);
 });

@@ -276,7 +276,9 @@ export function resolveAgySessionOptions(cwd, options = {}) {
     sessionKey: options.sessionKey ?? "agy-session",
     model: options.model ?? null,
     effort: options.effort && VALID_EFFORTS.has(options.effort) ? options.effort : null,
-    mode: readOnly ? "plan" : write ? "accept-edits" : null,
+    // Only set for explicit plan requests. Read-only is enforced by withholding
+    // the approval bypass, not by --mode.
+    mode: options.approvalMode === "plan" ? "plan" : write ? "accept-edits" : null,
     // Never set for read-only runs: an approval bypass is the one thing that
     // would let a "review" edit the workspace.
     skipPermissions: write && !readOnly,
@@ -506,30 +508,58 @@ export const AGY_SETTINGS_FILE = path.join(
   "settings.json"
 );
 
-const WRITE_CAPABLE_PERMISSION = /^\s*(write_file|replace|edit_file|create_file|run_terminal|command)\s*\(/i;
+const WRITE_CAPABLE_PERMISSION = /^\s*(write_file|replace|edit_file|create_file|multi_replace|sed_file|notebook_edit)\s*\(/i;
+const READ_CAPABLE_PERMISSION = /^\s*(read_file|view_file|list_dir|find_by_name|grep_search)\s*\(/i;
+// Shell access is dual-use: reviews need `command(git)` to inspect a diff, but
+// the same rule permits `git checkout`. Reported separately so setup can say so.
+const EXEC_CAPABLE_PERMISSION = /^\s*(command|run_command|run_terminal|send_command_input)\s*\(/i;
 
 export function getAgyPermissionRisk(options = {}) {
   const settingsFile = options.settingsFile ?? AGY_SETTINGS_FILE;
 
-  if (!fs.existsSync(settingsFile)) {
-    return { settingsFile, exists: false, allowed: [], writeCapable: [] };
-  }
+  const empty = {
+    settingsFile,
+    exists: false,
+    allowed: [],
+    writeCapable: [],
+    readCapable: [],
+    execCapable: [],
+    // Headless agy auto-denies anything not allowlisted, so with no rules at all
+    // a review cannot even read a file.
+    blocksReads: true
+  };
+
+  if (!fs.existsSync(settingsFile)) return empty;
 
   let settings;
   try {
     settings = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
   } catch {
-    return { settingsFile, exists: true, unreadable: true, allowed: [], writeCapable: [] };
+    return { ...empty, exists: true, unreadable: true };
   }
 
   const allowRaw = settings?.permissions?.allow;
-  const allowed = Array.isArray(allowRaw) ? allowRaw.filter((entry) => typeof entry === "string") : [];
+  const allowed = Array.isArray(allowRaw)
+    ? allowRaw.filter((entry) => typeof entry === "string")
+    : [];
+
+  // `toolPermission: always-proceed` bypasses the prompt entirely, so reads work
+  // without explicit rules -- at the cost of writes working too.
+  const toolPermission = settings?.toolPermission ?? null;
+  const autoProceeds = toolPermission === "always-proceed";
+
+  const readCapable = allowed.filter((entry) => READ_CAPABLE_PERMISSION.test(entry));
+  const execCapable = allowed.filter((entry) => EXEC_CAPABLE_PERMISSION.test(entry));
 
   return {
     settingsFile,
     exists: true,
     allowed,
-    writeCapable: allowed.filter((entry) => WRITE_CAPABLE_PERMISSION.test(entry))
+    toolPermission,
+    writeCapable: allowed.filter((entry) => WRITE_CAPABLE_PERMISSION.test(entry)),
+    readCapable,
+    execCapable,
+    blocksReads: !autoProceeds && readCapable.length === 0 && execCapable.length === 0
   };
 }
 
@@ -729,6 +759,9 @@ export async function runAntigravityTurn(cwd, options = {}) {
       reasoningSummary: turnState.thoughts,
       stopReason: turnResult?.stopReason ?? turnState.stopReason,
       agyStatus: turnResult?.status ?? null,
+      structuredOutput: turnResult?.structuredOutput ?? null,
+      notices: turnResult?.notices ?? [],
+      toolErrors: turnResult?.toolErrors ?? [],
       usage: turnResult?.usage ?? null,
       error,
       stderr: cleanAntigravityStderr(client.stderr),
@@ -740,18 +773,21 @@ export async function runAntigravityTurn(cwd, options = {}) {
 }
 
 export async function runAntigravityReview(cwd, options = {}) {
-  // Antigravity has no review RPC; reviews are prompt-based. `--mode plan` plus
-  // withholding --dangerously-skip-permissions is the strongest lever available.
+  // Antigravity has no review RPC; reviews are prompt-based.
   //
-  // This is NOT a sandbox. Verified against agy 1.1.17: under `--mode plan` the
-  // write tools stay advertised and `write_to_file` still succeeds -- the agent
-  // redirects it to its own artifact directory by convention and asks for
-  // approval. A narrow `permissions.allow` is the only hard gate; /antigravity:setup
-  // warns when it is wide. Do not describe reviews as sandboxed.
+  // Deliberately NOT `--mode plan`. Verified against agy 1.1.21: plan mode makes
+  // the agent write an implementation-plan artifact and ask for approval instead
+  // of answering, which is the wrong shape for a review.
+  //
+  // Read-only safety comes from withholding --dangerously-skip-permissions. In
+  // headless mode that is a real hard gate -- agy auto-denies any tool needing
+  // approval, including read_file -- so reviews depend on the user allowlisting
+  // read permissions in ~/.gemini/antigravity-cli/settings.json. /antigravity:setup
+  // reports what to add.
   return runAntigravityTurn(cwd, {
     ...options,
     sandbox: "read-only",
-    approvalMode: "plan"
+    approvalMode: null
   });
 }
 
@@ -809,10 +845,6 @@ function extractJsonBlock(text) {
   const end = trimmed.lastIndexOf("}");
   if (start === -1 || end === -1 || end <= start) return null;
   return trimmed.slice(start, end + 1);
-}
-
-export function readOutputSchema(schemaPath) {
-  return readJsonFile(schemaPath);
 }
 
 export { TASK_SESSION_PREFIX };

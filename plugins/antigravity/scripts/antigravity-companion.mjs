@@ -17,7 +17,6 @@ import {
   getSessionRuntimeStatus,
   interruptAntigravityTurn,
   parseStructuredOutput,
-  readOutputSchema,
   runAntigravityReview,
   runAntigravityTurn,
   verifyAntigravityConnectivity
@@ -245,23 +244,34 @@ async function buildSetupReport(cwd, actionsTaken = []) {
   const workspaceRoot = resolveWorkspaceRoot(cwd);
   const nodeStatus = binaryAvailable("node", ["--version"], { cwd });
   const npmStatus = binaryAvailable("npm", ["--version"], { cwd });
-  const geminiStatus = getAntigravityAvailability(cwd);
+  const agyStatus = getAntigravityAvailability(cwd);
   const authStatus = await getAntigravityAuthStatus(cwd);
   const config = getConfig(workspaceRoot);
   const permissionRisk = getAgyPermissionRisk();
 
   const nextSteps = [];
-  if (!geminiStatus.available) {
+  if (!agyStatus.available) {
     nextSteps.push(
       "Install Antigravity CLI with `curl -fsSL https://antigravity.google/cli/install.sh | bash` (installs `agy` to ~/.local/bin), then make sure that directory is on your PATH."
     );
   }
-  if (geminiStatus.available && !authStatus.loggedIn) {
+  if (agyStatus.available && !authStatus.loggedIn) {
     nextSteps.push(
       "Sign in to Antigravity: run `agy` in a terminal outside Claude Code and complete the Google sign-in. Credentials live in the OS keyring, so there is no settings file to edit."
     );
     nextSteps.push(
       "To use an API key instead, set `GEMINI_API_KEY` and set `modelProvider` to `gemini` in `~/.gemini/antigravity-cli/settings.json`."
+    );
+  }
+  if (permissionRisk.blocksReads) {
+    nextSteps.push(
+      `Reviews will return nothing until Antigravity is allowed to read files. Headless mode cannot show an approval prompt, so it auto-denies any tool without a rule. Add to \`permissions.allow\` in ${permissionRisk.settingsFile}: ` +
+        '`"read_file(.)"`, `"list_dir(.)"`, `"grep_search(.)"`, `"command(git)"`.'
+    );
+  }
+  if (permissionRisk.execCapable.length > 0) {
+    nextSteps.push(
+      `Note: ${permissionRisk.settingsFile} allowlists shell access (${permissionRisk.execCapable.join(", ")}). Reviews need this to inspect a diff, but the same rule lets Antigravity run other commands, so scope it as narrowly as you can.`
     );
   }
   if (permissionRisk.writeCapable.length > 0) {
@@ -276,10 +286,10 @@ async function buildSetupReport(cwd, actionsTaken = []) {
   }
 
   return {
-    ready: nodeStatus.available && geminiStatus.available && authStatus.loggedIn,
+    ready: nodeStatus.available && agyStatus.available && authStatus.loggedIn,
     node: nodeStatus,
     npm: npmStatus,
-    gemini: geminiStatus,
+    antigravity: agyStatus,
     auth: authStatus,
     sessionRuntime: getSessionRuntimeStatus(),
     permissionRisk,
@@ -313,7 +323,7 @@ async function handleSetup(argv) {
 
   const finalReport = await buildSetupReport(cwd, actionsTaken);
 
-  if (options.verify && finalReport.gemini.available) {
+  if (options.verify && finalReport.antigravity.available) {
     const connectivity = await verifyAntigravityConnectivity(cwd);
     finalReport.auth.verified = connectivity.verified;
     finalReport.auth.verifyDetail = connectivity.detail;
@@ -330,6 +340,30 @@ async function handleSetup(argv) {
   }
 
   outputResult(options.json ? finalReport : renderSetupReport(finalReport), options.json);
+}
+
+/**
+ * Turn an agy failure into something the user can act on.
+ *
+ * In headless mode agy auto-denies any tool that would need an approval prompt --
+ * including read_file -- and still reports status SUCCESS with an empty response.
+ * Without this, a review blocked purely by permissions looks like the model
+ * simply returned nothing.
+ */
+function describeRunFailure(result) {
+  const denied = (result.toolErrors ?? []).filter((e) => /permission/i.test(e.message));
+  if (denied.length > 0) {
+    const tools = [...new Set(denied.map((e) => e.tool))].join(", ");
+    return (
+      `Antigravity could not run: ${tools} ${denied.length === 1 ? "was" : "were"} auto-denied ` +
+      "because headless mode cannot show an approval prompt. Add read permissions under " +
+      '`permissions.allow` in ~/.gemini/antigravity-cli/settings.json (e.g. "read_file(.)", ' +
+      '"command(git)") and re-run. See `/antigravity:setup` for details.'
+    );
+  }
+  if (result.error) return String(result.error?.message ?? result.error);
+  if ((result.notices ?? []).length > 0) return result.notices.join(" ");
+  return result.stderr;
 }
 
 function buildReviewPrompt(context, focusText, reviewName) {
@@ -443,13 +477,20 @@ async function executeReviewRun(request) {
   const result = await runAntigravityReview(context.repoRoot, {
     prompt,
     model: request.model,
-    outputSchema: readOutputSchema(REVIEW_SCHEMA),
+    // agy enforces the shape natively. With stream-json this applies to the
+    // final `result` event, which is exactly what the parser reads.
+    jsonSchema: REVIEW_SCHEMA,
     onProgress: request.onProgress
   });
-  const parsed = parseStructuredOutput(result.finalMessage, {
-    status: result.status,
-    failureMessage: result.error?.message ?? result.stderr
-  });
+  // Prefer agy's own --json-schema output: it is already validated and parsed, so
+  // there is nothing to scrape out of the prose. Fall back to the text parser
+  // only for runs that produced no structured payload.
+  const parsed = result.structuredOutput
+    ? { parsed: result.structuredOutput, rawOutput: result.finalMessage, parseError: null }
+    : parseStructuredOutput(result.finalMessage, {
+        status: result.status,
+        failureMessage: describeRunFailure(result)
+      });
   const payload = {
     review: reviewName,
     target,
@@ -459,7 +500,7 @@ async function executeReviewRun(request) {
       branch: context.branch,
       summary: context.summary
     },
-    gemini: {
+    antigravity: {
       status: result.status,
       stderr: result.stderr,
       stdout: result.finalMessage,

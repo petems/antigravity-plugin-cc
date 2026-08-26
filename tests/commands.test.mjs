@@ -56,7 +56,7 @@ test("rescue command routes through the antigravity-rescue subagent via Agent to
   assert.match(rescue, /subagent_type.*antigravity:antigravity-rescue/);
   assert.match(rescue, /Agent/);
 
-  // Anti-recursion guard: must warn against calling Skill(gemini:rescue).
+  // Anti-recursion guard: must warn against calling Skill(antigravity:rescue).
   assert.match(rescue, /do not call.*Skill\(antigravity:rescue\)/i);
 
   assert.match(rescue, /--background\|--wait/);

@@ -185,23 +185,45 @@ function permissionRisk(settings) {
   return JSON.parse(stdout);
 }
 
-test("a missing agy settings file is not treated as a risk", () => {
+test("a missing agy settings file means reads are blocked", () => {
   const risk = permissionRisk(undefined);
   assert.equal(risk.exists, false);
+  assert.equal(risk.blocksReads, true);
   assert.deepEqual(risk.writeCapable, []);
 });
 
-test("write-capable allowlist entries are flagged", () => {
+test("file-writing rules are flagged as write-capable", () => {
   const risk = permissionRisk({
-    permissions: { allow: ["command(git)", "write_file(src/)", "run_terminal(npm test)"] }
+    permissions: { allow: ["write_file(src/)", "sed_file(.)", "read_file(.)"] }
   });
-  assert.deepEqual(risk.writeCapable, ["command(git)", "write_file(src/)", "run_terminal(npm test)"]);
+  assert.deepEqual(risk.writeCapable, ["write_file(src/)", "sed_file(.)"]);
 });
 
-test("an empty allowlist is not flagged", () => {
+test("shell rules are reported separately, since they are dual-use", () => {
+  // Reviews need command(git) to read a diff, but it also permits git checkout.
+  const risk = permissionRisk({
+    permissions: { allow: ["command(git)", "run_terminal(npm test)"] }
+  });
+  assert.deepEqual(risk.execCapable, ["command(git)", "run_terminal(npm test)"]);
+  assert.deepEqual(risk.writeCapable, []);
+});
+
+test("an empty allowlist blocks reads, so reviews would return nothing", () => {
+  // Headless agy auto-denies anything without a rule, including read_file.
   const risk = permissionRisk({ permissions: { allow: [] } });
   assert.equal(risk.exists, true);
+  assert.equal(risk.blocksReads, true);
   assert.deepEqual(risk.writeCapable, []);
+});
+
+test("a read rule unblocks reviews", () => {
+  const risk = permissionRisk({ permissions: { allow: ["read_file(.)"] } });
+  assert.equal(risk.blocksReads, false);
+});
+
+test("toolPermission always-proceed unblocks reads without explicit rules", () => {
+  const risk = permissionRisk({ toolPermission: "always-proceed", permissions: { allow: [] } });
+  assert.equal(risk.blocksReads, false);
 });
 
 test("unreadable agy settings degrade safely instead of throwing", () => {
